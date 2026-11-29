@@ -207,6 +207,18 @@
    "/research.html"
   ]
  },
+ "research-edge-demo.html": {
+  "sha": "4c62760f569b2d18f1086cbd7ec60ff6bf280a054f8bccd8b4ea8aef83bbacd6",
+  "length": 1834,
+  "hrefs": [
+   "/research-industry.html",
+   "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",
+   "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",
+   "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",
+   "/research-wildfire.html",
+   "/research-industry.html"
+  ]
+ },
  "research-hardware.html": {
   "sha": "982935319fddea77cd2d7d0d3964fc9fcaf62889294b7b6088d0478262f5b107",
   "length": 7503,
@@ -234,10 +246,11 @@
   ]
  },
  "research-industry.html": {
-  "sha": "73177adfa11b957aaade649c7c90890eb3ccca3f7db464e9efeaf266777ac52f",
-  "length": 9200,
+  "sha": "ab4d8e39d485ebc042c4e70066f8c518209c4bbd6d11693f5cb63a237358655e",
+  "length": 9246,
   "hrefs": [
    "/research.html",
+   "/research-edge-demo.html",
    "#market-oilgas",
    "#market-power",
    "#market-manufacturing",
@@ -285,11 +298,12 @@
   ]
  },
  "research-oil-gas.html": {
-  "sha": "65f6021844ef9b5e49b9e872aa9cff1823a4da2e760844d0bfd6f5926d4c69b7",
-  "length": 10585,
+  "sha": "b8e1c1bd03a046296492c71e583299f08c1298199b7f280664f0b0cf40b8bbe4",
+  "length": 10620,
   "hrefs": [
    "/research-industry.html",
    "/research-custom-tuning.html",
+   "/research-edge-demo.html",
    "/research-custom-tuning.html#files",
    "/research-custom-tuning.html#how",
    "/research-hardware.html",

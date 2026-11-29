@@ -60,6 +60,9 @@
           your own records.
           <a href={TUNING}>How custom tuning works &rarr;</a>
         </p>
+        <p class="research-hero__lead">
+          <a href="/research-edge-demo.html">See the field console on a recorded night &rarr;</a>
+        </p>
         <UseCaseFigure fig={1} />
       </div>
     </section>

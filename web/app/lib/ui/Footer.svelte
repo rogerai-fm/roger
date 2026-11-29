@@ -35,6 +35,7 @@
         <a href="/research-industry.html">Industrial</a>
         <a href="/research-oil-gas.html">Oil and gas</a>
         <a href="/research-wildfire.html">Wildfire</a>
+        <a href="/research-edge-demo.html">Field demo</a>
         <a href="/research-custom-tuning.html">Custom tuning</a>
       </div>
       <div class="footer__group">

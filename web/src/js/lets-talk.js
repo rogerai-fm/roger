@@ -30,6 +30,9 @@
     industrial: "Hi RogerAI team - we are looking at an advisory model beside our existing control systems.\n\n- Site and industry:\n- The workload (alarms, work orders, logs):\n- Where a box could sit (control room, purged cabinet):\n\nWhat would a pilot look like?",
     // The tuning intake (2026-11-25, founder: engagements only, no self-serve). Seven lines that
     // decide whether tuning fits at all; a prompt is often enough, and we would rather say so first.
+    // The field demo (2026-11-29, founder ask): the website plays a recording; on a call the same
+    // console runs live on real hardware and the visitor picks the fault.
+    demo: "Hi RogerAI team, we would like a live demo of the field console on real hardware.\n\n- Our sites and what runs there:\n- What we would like to see (a fault, a camera, a question):\n- A few times that work for a call:\n",
     tuning: "Hi RogerAI team, we would like to talk about a custom tuning engagement.\n\n- The task, in one sentence:\n- Requests per month, roughly:\n- Examples we have (how many, what format):\n- How we will judge it (a bar, examples held back):\n- How sensitive the records are:\n- Where it must run (your cloud, our machines, a device):\n- Timeline:\n",
     custom: "Hi RogerAI team - I would like to talk about a custom or optimized model.\n\n- Use case:\n- Base model or family of interest:\n- Target hardware and constraints:\n\nCould you walk me through the options?",
     station: "Hi RogerAI team - I have hardware and want to put it on air.\n\n- Hardware (GPU, RAM):\n- Models I want to serve:\n- Anything unusual about my setup:\n",
@@ -38,6 +41,7 @@
   };
   var SUBJECTS = {
     industrial: "Industrial pilot",
+    demo: "Live demo on real hardware",
     tuning: "Custom tuning engagement",
     custom: "Custom or optimized model",
     station: "Run a station",

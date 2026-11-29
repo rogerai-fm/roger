@@ -84,6 +84,7 @@
             <div class="nav__decks" id="navIndustryPagesPanel" hidden>
               <a class="nav__sub" href="/research-oil-gas.html"><b>Oil and gas</b><span>The field, machines, pipelines and manuals, read on site.</span></a>
               <a class="nav__sub" href="/research-wildfire.html"><b>Wildfire</b><span>Fire early warning: smell first, look second, tell a person why.</span></a>
+              <a class="nav__sub" href="/research-edge-demo.html"><b>Field demo</b><span>Eight pads at 2 am: what each model sees and says, recorded.</span></a>
             </div>
             <a href="/research-custom-tuning.html"><b>Custom tuning</b><span>A Wave model trained on your records, served privately to you, with a report you can check.</span></a>
             <a href="/broadcasts.html"><b>Broadcasts</b><span>What we shipped, what we measured, what did not work.</span></a>

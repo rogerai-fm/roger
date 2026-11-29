@@ -43,6 +43,10 @@
           never controls a machine. Below: the nine industries, where the box sits in the
           plant network, and what it never touches.
         </p>
+        <!-- The field demo (2026-11-29, founder ask): a recorded run of the field console. -->
+        <p class="research-hero__lead">
+          <a href="/research-edge-demo.html">See a night on eight well pads, recorded from a live run &rarr;</a>
+        </p>
 
         <!-- The nine markets, at a glance, above the fold - a visitor should not
              have to scroll to §1 to see whether their own industry is on the list.
