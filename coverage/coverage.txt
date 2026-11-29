@@ -5578,7 +5578,7 @@ rogerai.fm/roger/v7/internal/tui/tui.go:4794:				atOnAirLimit				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4798:				hasSchedule				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4806:				pilotLamp				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4825:				marquee					91.7%
-rogerai.fm/roger/v7/internal/tui/tui.go:4846:				editorLivePreview			92.0%
+rogerai.fm/roger/v7/internal/tui/tui.go:4846:				editorLivePreview			96.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4895:				maskKey					100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4911:				modalFooter				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4932:				footer					92.7%
