@@ -502,7 +502,7 @@ rogerai.fm/roger/v7/cmd/rogerai/edgetrouble.go:34:			cmdEdgeTrouble				91.7%
 rogerai.fm/roger/v7/cmd/rogerai/edgetrouble.go:69:			edgePrintTroubleFeed			100.0%
 rogerai.fm/roger/v7/cmd/rogerai/edgetrouble.go:185:			edgeWatchTrouble			86.4%
 rogerai.fm/roger/v7/cmd/rogerai/filelock.go:20:				fileLockConfig				90.0%
-rogerai.fm/roger/v7/cmd/rogerai/filelock.go:67:				staleLock				87.5%
+rogerai.fm/roger/v7/cmd/rogerai/filelock.go:67:				staleLock				100.0%
 rogerai.fm/roger/v7/cmd/rogerai/filelock.go:85:				takeOverStaleLock			100.0%
 rogerai.fm/roger/v7/cmd/rogerai/filelock.go:102:			lockToken				100.0%
 rogerai.fm/roger/v7/cmd/rogerai/grant.go:20:				cmdGrant				100.0%
@@ -3215,7 +3215,7 @@ rogerai.fm/roger/v7/internal/protocol/trustedbase.go:53:		NoDowngradeRedirect			
 rogerai.fm/roger/v7/internal/provision/fetch.go:94:			Fetch					96.4%
 rogerai.fm/roger/v7/internal/provision/fetch.go:143:			checkSpace				100.0%
 rogerai.fm/roger/v7/internal/provision/fetch.go:164:			get					100.0%
-rogerai.fm/roger/v7/internal/provision/fetch.go:215:			stream					92.3%
+rogerai.fm/roger/v7/internal/provision/fetch.go:215:			stream					96.2%
 rogerai.fm/roger/v7/internal/provision/fetch.go:256:			progressAt				100.0%
 rogerai.fm/roger/v7/internal/provision/fetch.go:269:			report					100.0%
 rogerai.fm/roger/v7/internal/provision/fetch.go:277:			openPartial				88.9%
@@ -4416,7 +4416,7 @@ rogerai.fm/roger/v7/internal/towerhub/server.go:471:			writeErr				100.0%
 rogerai.fm/roger/v7/internal/towerhub/server.go:489:			Submit					100.0%
 rogerai.fm/roger/v7/internal/towerhub/server.go:558:			Poll					100.0%
 rogerai.fm/roger/v7/internal/towerhub/server.go:605:			Complete				100.0%
-rogerai.fm/roger/v7/internal/towerhub/server.go:691:			askCoreAboutUnknown			93.8%
+rogerai.fm/roger/v7/internal/towerhub/server.go:691:			askCoreAboutUnknown			87.5%
 rogerai.fm/roger/v7/internal/towerjoin/earnings.go:29:			FetchEarnings				90.9%
 rogerai.fm/roger/v7/internal/towerjoin/enroll.go:74:			enroll					88.0%
 rogerai.fm/roger/v7/internal/towerjoin/enroll.go:171:			requestToken				100.0%

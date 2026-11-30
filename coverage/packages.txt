@@ -44,7 +44,7 @@
   90.8%  rogerai.fm/roger/v7/internal/pgtest
  100.0%  rogerai.fm/roger/v7/internal/pricetier
   95.1%  rogerai.fm/roger/v7/internal/protocol
-  96.4%  rogerai.fm/roger/v7/internal/provision
+  97.0%  rogerai.fm/roger/v7/internal/provision
   99.3%  rogerai.fm/roger/v7/internal/qr
   99.4%  rogerai.fm/roger/v7/internal/routingrules
   90.0%  rogerai.fm/roger/v7/internal/runtime
@@ -64,7 +64,7 @@
   96.2%  rogerai.fm/roger/v7/internal/towercore/link
   92.4%  rogerai.fm/roger/v7/internal/towercore/payauth
   99.3%  rogerai.fm/roger/v7/internal/towercore/placement
-  97.3%  rogerai.fm/roger/v7/internal/towerhub
+  97.2%  rogerai.fm/roger/v7/internal/towerhub
   90.4%  rogerai.fm/roger/v7/internal/towerjoin
   93.8%  rogerai.fm/roger/v7/internal/towerobj
   92.6%  rogerai.fm/roger/v7/internal/towerpin
