@@ -155,6 +155,8 @@
       menu.hidden = !open;
       btn.setAttribute("aria-expanded", open ? "true" : "false");
       wrap.classList.toggle("is-open", open);
+      // in the phone drawer the list sits in the flow at the foot: bring it onto the screen
+      if (open && wrap.closest(".nav.is-menu-open")) menu.scrollIntoView({ block: "nearest" });
     }
     function close() { setOpen(false); }
 
@@ -170,7 +172,8 @@
       if (e.key === "Escape" && !menu.hidden) { close(); btn.focus(); }
     });
     wrap.addEventListener("focusout", function (e) {
-      if (!wrap.contains(e.relatedTarget)) close();
+      // not in the phone drawer: there the list is in the flow, and closing it moves the rows
+      if (!wrap.contains(e.relatedTarget) && !wrap.closest(".nav.is-menu-open")) close();
     });
   }
 })();

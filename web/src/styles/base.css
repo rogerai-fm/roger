@@ -487,9 +487,15 @@ html.promo-early .promo[hidden] { display: block; }
 }
 @media (max-width: 960px) {
   /* in the collapsed mobile panel the control fills the utility row */
-  .nav__utils .acctmenu { flex: 1; }
   .nav__utils .acctmenu__btn { width: 100%; justify-content: center; }
+  .nav__utils .acctmenu { flex: 1; }
   .acctmenu__panel { left: 0; right: 0; min-width: 0; }
+  /* The drawer (a bar with a burger) scrolls inside itself, which would clip a floating panel: there
+     the account control takes its own row at the foot and its list sits in the flow under it. The
+     lean bar of the account pages has no drawer and keeps the floating panel above. */
+  .nav:has(.nav__burger) .nav__utils { flex-wrap: wrap; }
+  .nav:has(.nav__burger) .nav__utils .acctmenu { flex: 1 1 100%; order: 1; display: block; }
+  .nav:has(.nav__burger) .acctmenu__panel { position: static; margin-top: var(--s-2); box-shadow: none; }
 }
 
 /* ---------- mobile menu (burger + collapsed panel) -------------- */
@@ -521,7 +527,12 @@ html.promo-early .promo[hidden] { display: block; }
     box-shadow: var(--e-3);
     /* left/right:0 resolves against .nav__inner's PADDING box, which cancels the page
        gutter - so the drawer has to re-apply it or every link sits on the screen edge. */
-    padding: var(--s-3) var(--gutter) var(--s-5);
+    padding: var(--s-3) var(--gutter) calc(var(--s-5) + env(safe-area-inset-bottom, 0px));
+    /* The bar is sticky, so the page cannot scroll its drawer: it scrolls inside itself, no taller
+       than the screen below the bar (site.js measures --nav-menu-max while it is open). */
+    max-height: calc(100vh - 64px);
+    max-height: var(--nav-menu-max, calc(100dvh - 64px));
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
     transform: translateY(-8px); opacity: 0; pointer-events: none; visibility: hidden;
     transition: opacity var(--d-3) var(--ease-out-quint),
                 transform var(--d-3) var(--ease-out-quint),
@@ -564,6 +575,7 @@ html.promo-early .promo[hidden] { display: block; }
      and the theme switch stay in the bar, a quiet row, instead of vanishing */
   .nav:not(:has(.nav__burger)) .nav__menu {
     position: static; flex-direction: row; align-items: center;
+    max-height: none; overflow: visible;
     padding: 0; background: none; border: 0; box-shadow: none;
     transform: none; opacity: 1; pointer-events: auto; visibility: visible;
   }

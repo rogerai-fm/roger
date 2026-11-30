@@ -70,8 +70,23 @@
   var burger = document.getElementById("navBurger");
   var navMenu = document.getElementById("navMenu");
   if (burger && nav && navMenu) {
+    // The drawer's height is the screen below the bar (base.css); the promo strip and a phone's
+    // toolbars move it, so it is measured while the drawer is open.
+    var vv = window.visualViewport;
+    var fitMenu = function () {
+      if (!nav.classList.contains("is-menu-open")) return;
+      // a zoomed or keyboard-shifted visual viewport is not in the bar's coordinates: use the window
+      var h = vv && Math.abs(vv.scale - 1) < 0.01 && !vv.offsetTop ? vv.height : window.innerHeight;
+      var room = Math.max(0, Math.round(h - nav.getBoundingClientRect().bottom));
+      navMenu.style.setProperty("--nav-menu-max", room + "px");
+    };
+    window.addEventListener("scroll", fitMenu, { passive: true });
+    window.addEventListener("resize", fitMenu);
+    if (vv) vv.addEventListener("resize", fitMenu);
     var setMenu = function (open) {
       nav.classList.toggle("is-menu-open", open);
+      if (open) { navMenu.scrollTop = 0; fitMenu(); }
+      else nav.dispatchEvent(new CustomEvent("nav:drawer-closed"));   // the panels close with it (below)
       burger.setAttribute("aria-expanded", open ? "true" : "false");
       burger.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     };
@@ -89,7 +104,7 @@
       }
     });
     // if we grow past the mobile breakpoint, never leave a stale open state
-    var mqlNav = window.matchMedia ? window.matchMedia("(min-width: 761px)") : null;
+    var mqlNav = window.matchMedia ? window.matchMedia("(min-width: 961px)") : null;   // the drawer's own breakpoint (base.css)
     if (mqlNav) {
       var onWide = function (e) { if (e.matches) setMenu(false); };
       if (mqlNav.addEventListener) mqlNav.addEventListener("change", onWide);
@@ -385,13 +400,35 @@
     });
   });
 
+  /* In the phone drawer a panel sits in the flow, so closing one moves the rows below it. Nothing
+     closes a panel between a press and its click there, and a row whose panel opens is kept in view. */
+  var navEl = document.getElementById("nav");
+  var drawer = document.getElementById("navMenu");
+  var narrow = window.matchMedia ? window.matchMedia("(max-width: 960px)") : null;
+  function inDrawer() { return !!(navEl && navEl.classList.contains("is-menu-open")) && (!narrow || narrow.matches); }
+  function keepRowInView(entry) {
+    if (!drawer || !inDrawer()) return;
+    var row = entry.group.getBoundingClientRect(), box = drawer.getBoundingClientRect();
+    if (row.top < box.top || row.top > box.bottom - 96) drawer.scrollTop += row.top - box.top;
+  }
+
   panels.forEach(function (entry) {
     entry.btn.addEventListener("click", function () {
       var open = entry.btn.getAttribute("aria-expanded") === "true";
       closeAll(entry);            // one panel at a time - two open panels overlap
       setOpen(entry, !open);
+      if (!open) keepRowInView(entry);
     });
   });
+
+  // Past the drawer's width the panels float over the page again, so one left open in the drawer
+  // would hang there: crossing the breakpoint closes them all.
+  if (navEl) navEl.addEventListener("nav:drawer-closed", function () { closeAll(null); });
+  if (narrow) {
+    var onCross = function () { closeAll(null); };
+    if (narrow.addEventListener) narrow.addEventListener("change", onCross);
+    else if (narrow.addListener) narrow.addListener(onCross);
+  }
 
   // Escape closes and returns focus to the button that opened it, per the APG.
   document.addEventListener("keydown", function (e) {
@@ -404,6 +441,7 @@
   // A click anywhere else dismisses. Pointerdown rather than click so it fires before
   // a link inside another panel steals the event.
   document.addEventListener("pointerdown", function (e) {
+    if (inDrawer()) return;
     var inside = panels.some(function (p) { return p.group.contains(e.target); });
     if (!inside) closeAll(null);
   });
@@ -412,7 +450,7 @@
   // and a panel left open behind the focus ring covers the page.
   panels.forEach(function (entry) {
     entry.group.addEventListener("focusout", function (e) {
-      if (!entry.group.contains(e.relatedTarget)) setOpen(entry, false);
+      if (!inDrawer() && !entry.group.contains(e.relatedTarget)) setOpen(entry, false);
     });
   });
   // (the cycling App word is the shared cycle word now: js/cycle.js)
