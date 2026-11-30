@@ -208,10 +208,13 @@
   ]
  },
  "research-edge-demo.html": {
-  "sha": "4c62760f569b2d18f1086cbd7ec60ff6bf280a054f8bccd8b4ea8aef83bbacd6",
-  "length": 1834,
+  "sha": "1f0fb424631f46882f4ef83fd4a2c7531337b37b192a7f838a4cde9afddc10bf",
+  "length": 1486,
   "hrefs": [
    "/research-industry.html",
+   "/research-wave-pico.html",
+   "/research-wave-nano.html",
+   "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",
    "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",
    "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",
    "mailto:labs@rogerai.fm?subject=Live%20demo%20on%20real%20hardware",

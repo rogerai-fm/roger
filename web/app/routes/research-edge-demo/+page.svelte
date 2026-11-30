@@ -11,6 +11,19 @@
   // says so. Camera frames are HPWREN FIgLib frames (UC San Diego), used with permission
   // (founder, 2026-11-29), credited where they show. Where the recording ran on lab hardware
   // standing in for field hardware, the console says which.
+  //
+  // Intro (founder's wording, 2026-11-30). The device paragraph describes the demo as the founder
+  // runs it live; its last sentence says what the recording below is (the 2026-11-29 lab run, which
+  // the console's banner and node table describe in full). Founder's statements, 2026-11-30:
+  //  - he has the Raspberry Pi and the Jetson Orins (two) and ran the demo on them together with one
+  //    RTX PRO 4500;
+  //  - "field deployments" is the wildfire deployment with FireDefense systems;
+  //  - Prometheus: the models read Prometheus text (the homepage, the model cards and the Playbox
+  //    parser in src/js/wave-patch.js say the same); in the live demo a computer reads the other
+  //    pads from it.
+  //  The console's labels for pads 3 to 10 (node table, graph, tiles, node card, verdict dialog) were
+  //  changed on 2026-11-30 to that layout: one computer reading Prometheus; they said Raspberry Pis.
+  //  The recording file is untouched, and what the recording ran on (one lab GPU) still shows.
   import { siteHead, CSS_SHARED } from "#lib/head.js";
   import Footer from "#lib/ui/Footer.svelte";
   import Nav from "#lib/ui/Nav.svelte";
@@ -19,7 +32,7 @@
   const head = siteHead({
     title: 'Field demo: eight well pads at 2 am - RogerAI',
     desc: 'A recorded run of the RogerAI field console: Wave Pico on every sensor, Wave Nano on the gateway, Nano Vision on the pad cameras and Wave Giga answering the superintendent, on eight unattended well pads. Every answer on screen is what the model said. Book a live demo on real hardware.',
-    og: { type: 'website', title: 'RogerAI - a night on the field, recorded', desc: 'Eight pads, three cameras, four Wave models. What each model saw, said and passed up, second by second.', url: 'https://rogerai.fm/research-edge-demo.html', image: 'https://rogerai.fm/og-research.png' },
+    og: { type: 'website', title: 'RogerAI - Edge Management, and More', desc: 'Eight pads, three cameras, four Wave models. What each model saw, said and passed up, second by second.', url: 'https://rogerai.fm/research-edge-demo.html', image: 'https://rogerai.fm/og-research.png' },
     css: [...CSS_SHARED, 'research.css', 'edge-demo.css'],
     scripts: [{ runtime: true }, { page: "research-edge-demo" }],
   });
@@ -38,18 +51,26 @@
           <OnAir />
           <span class="hero__callsign">FIELD DEMO</span>
         </span>
-        <h1>A night on the field, recorded.</h1>
+        <h1>Edge Management, and More.</h1>
         <p class="research-hero__lead">
-          Eight unattended well pads, one gateway, one superintendent asleep at 2 am. A Wave Pico
-          reads every sensor. What it is not sure about goes to Wave Nano on the gateway, as text.
-          Three pad cameras send their pictures to Nano Vision. Wave Giga, on the field office
-          server, answers the questions a person asks.
+          RogerAI comes with an Edge Management and Monitoring software that understands your
+          sensors, adapters, integrations, and even your own or open source models working together
+          with our Wave Family of industrial models.
         </p>
         <p class="research-hero__lead">
-          This is a recording of that console running live on our lab machine. Every verdict you
-          see is what the model said at that second, and the chat answers are what Wave Giga said
-          at the end of each case. Pick a case, then click any node, tile or camera to see exactly
-          what it received.
+          We run this demo on real machinery in our lab and our field deployments. In this demo
+          there is one Raspberry Pi managing many sensors at once at Pad 07, and a computer reading
+          data from Prometheus for the other Pads, all running live on RogerAI&rsquo;s
+          <a href="/research-wave-pico.html">Wave Pico</a>. Followed by two Jetson Orin devices, one
+          collecting and analysing all the Pads data and another interpreting visual camera feeds
+          both running RogerAI&rsquo;s <a href="/research-wave-nano.html">Wave Nano</a>. Lastly a
+          device running an RTX PRO 4500 running RogerAI&rsquo;s Wave Giga to interact with the rest
+          of the organization. The recording below was made on one lab machine with simulated
+          sensor data.
+        </p>
+        <p class="research-hero__lead">
+          This is a live demo that you can book for your site, if interested
+          <a data-lets-talk="demo" aria-expanded="false" href={BOOK}>contact us</a>.
         </p>
         <div class="research-actions research-actions--lead">
           <a class="research-button" data-lets-talk="demo" aria-expanded="false" href={BOOK}>Book a live demo on real hardware</a>
@@ -74,20 +95,6 @@
             RogerAI). Data courtesy of HPWREN, University of California San Diego. FIgLib: Dewangan et al.
             (2022), Remote Sensing 14(4), 1007. HPWREN data are not intended for decision-making.</p>
         </div>
-      </div>
-    </section>
-
-    <section class="section" id="real">
-      <div class="wrap">
-        <h2>What is real here</h2>
-        <ul class="ed-facts">
-          <li><b>The model answers are real.</b> Wave Pico 293M, Wave Nano 1.45B, Wave Nano-VL and Wave Giga 27B ran on one lab machine while we recorded. The page plays back what they said.</li>
-          <li><b>The sensor data is simulated.</b> A simulator writes the readings for eight compressors, healthy and with each fault. The console says so on screen.</li>
-          <li><b>The camera frames are real</b>, from public wildfire cameras (the credit is below). They are not oil and gas sites.</li>
-          <li><b>The hardware is a stand-in.</b> Lab CPUs and GPUs stand in for the Raspberry Pis, the Jetson Orins and the office server. Each node card says what it ran on.</li>
-          <li><b>The procedure is a sample</b> we wrote for this demo. On a site, Giga reads yours.</li>
-          <li><b>The models advise; they never operate a unit.</b> Every call is a question for a person.</li>
-        </ul>
       </div>
     </section>
 

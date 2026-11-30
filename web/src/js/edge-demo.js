@@ -31,6 +31,10 @@
   var KEYCASE = { "1": "normal", "2": "sensor", "3": "machine", "4": "leak", "5": "smoke" };
   var hot = function (k) { return k === "machine" || k === "leak" || k === "fire"; };
   var COL = function (k) { return hot(k) ? "var(--ed-red)" : (k === "sensor" || k === "watch") ? "var(--ed-amber)" : k === "starting" ? "var(--ed-ter)" : "var(--ed-green)"; };
+  // The recording labels every pad's node "Raspberry Pi class". In the layout the page describes, only
+  // pad 7 is a Raspberry Pi; one computer reads the other pads from Prometheus. The label is applied
+  // here, so the recording stays as record_replay.py wrote it. What it ran on is in the same string.
+  var hwOf = function (p) { return p.pad === 7 ? p.hw : String(p.hw || "").replace("Raspberry Pi class", "Computer reading Prometheus"); };
   var mg = function (m) { return (m > 0 ? "+" : "") + m.toFixed(1); };
   var img = function (c) { return CAMDIR + c.img + ".webp"; };
   var act = function (a, arg, extra) { return ' data-act="' + a + '"' + (arg != null ? ' data-arg="' + esc(arg) + '"' : "") + (extra || ""); };
@@ -98,7 +102,7 @@
       "<h3>Nodes</h3>" +
       '<div class="scrollx" tabindex="0"><table class="dt"><thead><tr><th>NODE</th><th>KIND</th><th>MODEL</th><th>CAPS</th><th>RAN ON, FOR THIS RECORDING</th></tr></thead><tbody>' +
       '<tr class="click"' + act("pick", "pad:7") + "><td>pico-pad07</td><td>Raspberry Pi</td><td>Wave Pico 293M</td><td>se cl</td><td>lab CPU, 8 threads, standing in for the Pi</td></tr>" +
-      '<tr class="click"' + act("pick", "pad:3") + "><td>pico-pad03 &hellip; pad10</td><td>Raspberry Pi &times; 7</td><td>Wave Pico 293M</td><td>se cl</td><td>one lab GPU standing in for 7 Pis</td></tr>" +
+      '<tr class="click"' + act("pick", "pad:3") + "><td>pico-pad03 &hellip; pad10</td><td>one computer, reading Prometheus</td><td>Wave Pico 293M</td><td>se cl</td><td>one lab GPU standing in for that computer</td></tr>" +
       '<tr class="click"' + act("pick", "nano") + "><td>nano-gw</td><td>Jetson Orin</td><td>Wave Nano 1.45B</td><td>ad</td><td>one lab GPU standing in for the Orin</td></tr>" +
       '<tr class="click"' + act("pick", "vision") + "><td>nano-vision</td><td>Jetson Orin</td><td>Wave Nano-VL, fire module</td><td>vi</td><td>one RTX PRO 4500 standing in for the Orin</td></tr>" +
       '<tr class="click"' + act("scroll", "cams") + "><td>cam-pad04, 07, 09</td><td>IP camera &times; 3</td><td>none</td><td>se</td><td>replayed public wildfire camera frames</td></tr>" +
@@ -255,7 +259,7 @@
     g += node("vision", vis[0], vis[1], vf ? "var(--ed-red)" : "var(--ed-vis)", 11, "nano-vision", "Wave Nano-VL &#183; Jetson Orin", vf ? "&#9650; smoke" : "images in", SEL.t === "vision" || SEL.t === "cam");
     g += txt(vis[0] + 22, vis[1] + 4, "var(--ed-sec)", 10, "vi");
     s.pads.forEach(function (p, i) {
-      g += node("pad:" + p.pad, xs[i], py, COL(p.kind), p.pad === 7 ? 10 : 8, "pad " + pad2(p.pad), p.pad === 7 ? "Pi &#183; CPU" : "Pi",
+      g += node("pad:" + p.pad, xs[i], py, COL(p.kind), p.pad === 7 ? 10 : 8, "pad " + pad2(p.pad), p.pad === 7 ? "Pi &#183; CPU" : "computer",
         hot(p.kind) ? "&#9650; " + (p.kind === "leak" ? "leak" : p.kind === "fire" ? "smoke" : "trouble") : (p.kind === "sensor" || p.kind === "watch") ? "&#9650; " + p.kind : "", selN === p.pad);
     });
     $("graph").innerHTML = g;
@@ -270,7 +274,7 @@
     if (SEL.t === "pad") {
       var p = s.pads.find(function (x) { return x.pad === SEL.pad; }), st = p.stats, n = st.reads || 1, ack = ackOf(p.pad), c = camOf(s, p.pad);
       var pa = Math.round(st.accepted / n * 100), pe = Math.round(st.escalated / n * 100);
-      h += '<div class="t">pad ' + pad2(p.pad) + ' <span class="word ' + p.kind + '">' + (WORD[p.kind] || p.kind) + '</span></div><div class="hw">pico-pad' + pad2(p.pad) + " &#183; " + esc(p.hw) + (c ? " &#183; camera cam-pad" + pad2(p.pad) : "") + "</div>";
+      h += '<div class="t">pad ' + pad2(p.pad) + ' <span class="word ' + p.kind + '">' + (WORD[p.kind] || p.kind) + '</span></div><div class="hw">pico-pad' + pad2(p.pad) + " &#183; " + esc(hwOf(p)) + (c ? " &#183; camera cam-pad" + pad2(p.pad) : "") + "</div>";
       h += '<div class="msg ' + p.kind + '">' + esc(p.msg) + "</div>";
       h += '<div class="kv"><span>STATUS SINCE</span><b>' + (p.since || "-") + (ack ? " &#183; roger " + ack : "") + "</b></div>";
       h += '<div class="kv"><span>CASE RUNNING</span><b>' + (p.case ? CASEN[p.case] : "none, normal night") + "</b></div>";
@@ -287,7 +291,7 @@
       var rec = s.nano_recent || [], last = rec[0];
       h += '<div class="t">nano-gw <span class="word ok">ON AIR</span></div><div class="hw">Wave Nano 1.45B &#183; Jetson Orin class gateway (this recording: one lab GPU)</div>';
       h += '<div class="msg ok">Decides every reading a Pico is not sure about, from the evidence Pico attaches. It does not just copy Pico\'s guess. It receives text only; camera pictures go to nano-vision.</div>';
-      h += '<div class="kv"><span>RECEIVES</span><b><span class="badge txt">TXT</span> evidence records from 8 Picos, about ' + (last ? last.bytes : "-") + " bytes each</b></div>";
+      h += '<div class="kv"><span>RECEIVES</span><b><span class="badge txt">TXT</span> evidence records from the 8 pads\' Picos, about ' + (last ? last.bytes : "-") + " bytes each</b></div>";
       h += '<div class="kv"><span>DECISIONS</span><b>' + s.nano_calls.toLocaleString() + " &#183; " + (s.nano_ms != null ? s.nano_ms : "-") + ' ms last</b></div><div class="kv"><span>BUILT</span><b>1.45B, trained from scratch by RogerAI</b></div>';
       if (last) h += '<div class="lastin">LAST TEXT IN &#183; FROM ' + esc(last.from) + " &#183; " + last.clock + '</div><pre class="rec">' + esc(last.record) + "</pre>";
       h += '<div class="scrollx" tabindex="0"><table class="mini"><thead><tr><th>AT</th><th>IN</th><th>PAD</th><th>SENSOR</th><th>PICO GUESSED</th><th>NANO SAID</th><th>P</th></tr></thead><tbody>' +
@@ -391,7 +395,7 @@
     $("andon").innerHTML = s.pads.map(function (p) {
       var call = p.kind === "ok" || p.kind === "starting" ? "all sensors read normal" : "&#9650; " + esc(p.msg.split(".")[0].toLowerCase());
       var cam = camOf(s, p.pad);
-      return '<button type="button" class="tile ' + p.kind + (SEL.t === "pad" && SEL.pad === p.pad ? " selected" : "") + '"' + act("pick", "pad:" + p.pad) + '><span class="u">pad ' + pad2(p.pad) + "<small>" + (p.since || "") + '</small></span><span class="w">' + (WORD[p.kind] || p.kind) + '</span><span class="c">' + call + '</span><span class="hw">' + (p.pad === 7 ? "pico on cpu &#183; raspberry pi" : "pico &#183; pi") + (cam ? " &#183; camera" : "") + " &#183; " + p.stats.reads + " reads</span></button>";
+      return '<button type="button" class="tile ' + p.kind + (SEL.t === "pad" && SEL.pad === p.pad ? " selected" : "") + '"' + act("pick", "pad:" + p.pad) + '><span class="u">pad ' + pad2(p.pad) + "<small>" + (p.since || "") + '</small></span><span class="w">' + (WORD[p.kind] || p.kind) + '</span><span class="c">' + call + '</span><span class="hw">' + (p.pad === 7 ? "pico on cpu &#183; raspberry pi" : "pico &#183; computer, prometheus") + (cam ? " &#183; camera" : "") + " &#183; " + p.stats.reads + " reads</span></button>";
     }).join("");
     var n = function (k) { return s.pads.filter(function (p) { return p.kind === k; }).length; };
     $("rack").innerHTML = "<b>THE FIELD</b> " + s.pads.length + " pads &nbsp; " + n("ok") + " on air &nbsp; " + (n("machine") + n("leak") + n("fire")) + " trouble &nbsp; " + (n("sensor") + n("watch")) + " sensor";
@@ -439,7 +443,7 @@
   }
   function show(i) {
     var s = state(), r = s.live[i]; if (!r || !r.pico) return;
-    var h = '<div class="mono small muted">pad ' + pad2(VPAD) + " &#183; " + esc(r.name) + " &#183; " + esc(r.tag) + '</div><p class="gap">What Pico read (made on the Pi from the last 96 readings):</p><pre>' + (r.frame ? esc(r.frame) : "The exact input is in the recording for this case's own pad, pad " + pad2(TAPE.pad) + ".") + "</pre><p>Pico: best guess <b>" + (LBL[r.pico.best] || r.pico.best) + "</b> (p " + r.pico.p + "). " +
+    var h = '<div class="mono small muted">pad ' + pad2(VPAD) + " &#183; " + esc(r.name) + " &#183; " + esc(r.tag) + '</div><p class="gap">What Pico read (made on ' + (VPAD === 7 ? "the Pi" : "the pad\'s computer") + ' from the last 96 readings):</p><pre>' + (r.frame ? esc(r.frame) : "The exact input is in the recording for this case's own pad, pad " + pad2(TAPE.pad) + ".") + "</pre><p>Pico: best guess <b>" + (LBL[r.pico.best] || r.pico.best) + "</b> (p " + r.pico.p + "). " +
       (r.pico.accepted ? "Its check is sure, so it answers." : "Its check is not sure (could be: " + r.pico.set.map(function (x) { return LBL[x] || x; }).join(", ") + "), so it passes the reading up to Nano.") + "</p>";
     if (r.nano) h += (r.nano.record ? '<p class="gap">What Nano read:</p><pre>' + esc(r.nano.record) + "</pre>" : "") + "<p>Nano: <b>" + (LBL[r.nano.verdict] || r.nano.verdict) + "</b> (p " + r.nano.p + ")</p>";
     if (r.check) h += '<p class="amber">Gateway check against the raw numbers: ' + esc(r.check) + ". Counted as healthy.</p>";

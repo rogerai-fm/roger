@@ -265,6 +265,4 @@
 #console .tone-zone { padding: var(--s-8) 0; background: var(--paper); }
 .ed-wide { max-width: 1360px; margin: 0 auto; padding: 0 var(--gutter); }
 @media (max-width: 560px) { .ed-wide { padding: 0 var(--s-2); } }
-.ed-facts { display: grid; gap: var(--s-3); max-width: 760px; padding-left: 1.1em; margin: var(--s-4) 0 0; color: var(--ink-700); line-height: var(--lh-body); }
-.ed-facts b { color: var(--ink-900); font-weight: var(--weight-semi); }
 .ed-credit { margin: var(--s-4) 0 0; max-width: 900px; font-size: var(--t-xs); line-height: var(--lh-body); color: var(--ink-500); }
