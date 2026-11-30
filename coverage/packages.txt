@@ -2,7 +2,7 @@
  100.0%  rogerai.fm/roger/v7/cmd/roger-tower-local
   91.1%  rogerai.fm/roger/v7/cmd/rogerai
  100.0%  rogerai.fm/roger/v7/internal/about
-  92.7%  rogerai.fm/roger/v7/internal/agent
+  92.8%  rogerai.fm/roger/v7/internal/agent
   90.3%  rogerai.fm/roger/v7/internal/audio
   94.2%  rogerai.fm/roger/v7/internal/bddrun
   96.7%  rogerai.fm/roger/v7/internal/brief
@@ -44,7 +44,7 @@
   90.8%  rogerai.fm/roger/v7/internal/pgtest
  100.0%  rogerai.fm/roger/v7/internal/pricetier
   95.1%  rogerai.fm/roger/v7/internal/protocol
-  97.0%  rogerai.fm/roger/v7/internal/provision
+  96.4%  rogerai.fm/roger/v7/internal/provision
   99.3%  rogerai.fm/roger/v7/internal/qr
   99.4%  rogerai.fm/roger/v7/internal/routingrules
   90.0%  rogerai.fm/roger/v7/internal/runtime

@@ -1090,7 +1090,7 @@ rogerai.fm/roger/v7/internal/agent/leave.go:88:				sendLeave				94.7%
 rogerai.fm/roger/v7/internal/agent/leave.go:124:			StopAttaching				100.0%
 rogerai.fm/roger/v7/internal/agent/localtower.go:24:			idFromPriv				100.0%
 rogerai.fm/roger/v7/internal/agent/localtower.go:32:			NodeID					100.0%
-rogerai.fm/roger/v7/internal/agent/localtower.go:48:			ServeLocalTower				81.6%
+rogerai.fm/roger/v7/internal/agent/localtower.go:48:			ServeLocalTower				84.2%
 rogerai.fm/roger/v7/internal/agent/localtower.go:122:			forJob					87.5%
 rogerai.fm/roger/v7/internal/agent/localtower.go:150:			localPollBackoff			100.0%
 rogerai.fm/roger/v7/internal/agent/localtower.go:171:			pollLocalJob				93.5%
@@ -3215,7 +3215,7 @@ rogerai.fm/roger/v7/internal/protocol/trustedbase.go:53:		NoDowngradeRedirect			
 rogerai.fm/roger/v7/internal/provision/fetch.go:94:			Fetch					96.4%
 rogerai.fm/roger/v7/internal/provision/fetch.go:143:			checkSpace				100.0%
 rogerai.fm/roger/v7/internal/provision/fetch.go:164:			get					100.0%
-rogerai.fm/roger/v7/internal/provision/fetch.go:215:			stream					96.2%
+rogerai.fm/roger/v7/internal/provision/fetch.go:215:			stream					92.3%
 rogerai.fm/roger/v7/internal/provision/fetch.go:256:			progressAt				100.0%
 rogerai.fm/roger/v7/internal/provision/fetch.go:269:			report					100.0%
 rogerai.fm/roger/v7/internal/provision/fetch.go:277:			openPartial				88.9%
@@ -5578,7 +5578,7 @@ rogerai.fm/roger/v7/internal/tui/tui.go:4794:				atOnAirLimit				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4798:				hasSchedule				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4806:				pilotLamp				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4825:				marquee					91.7%
-rogerai.fm/roger/v7/internal/tui/tui.go:4846:				editorLivePreview			96.0%
+rogerai.fm/roger/v7/internal/tui/tui.go:4846:				editorLivePreview			92.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4895:				maskKey					100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4911:				modalFooter				100.0%
 rogerai.fm/roger/v7/internal/tui/tui.go:4932:				footer					92.7%
