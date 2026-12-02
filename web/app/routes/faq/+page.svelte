@@ -19,6 +19,30 @@
     "mainEntity": [
       {
         "@type": "Question",
+        "name": "What is RogerAI?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "RogerAI, also written Roger AI, is an AI company in Orange County, California. It makes two things: a network where people share open AI models from their own computers through an OpenAI-compatible endpoint, and open models built for local hardware. The website is rogerai.fm."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Who makes RogerAI?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "RogerAI is made by RogerAI, Inc., a Delaware corporation operating from Orange County, California. Our engineering team has years of experience in high-tech manufacturing and industrial machine learning."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is RogerAI the same as other products called Roger AI?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Several unrelated products use the name Roger AI. RogerAI is the company at rogerai.fm, based in Orange County, California, and it is not affiliated with other products using the name."
+        }
+      },
+      {
+        "@type": "Question",
         "name": "What do band, station, Tower and grant key mean?",
         "acceptedAnswer": {
           "@type": "Answer",
@@ -282,6 +306,9 @@
           <div class="page-index__group">
             <a class="page-index__head" href="#start">Getting started</a>
             <ol>
+              <li><a class="page-index__link" href="#q-what-is-rogerai">What is RogerAI?</a></li>
+              <li><a class="page-index__link" href="#q-who-makes-rogerai">Who makes RogerAI?</a></li>
+              <li><a class="page-index__link" href="#q-same-as-other-roger-ai">Is RogerAI the same as other products called Roger AI?</a></li>
               <li><a class="page-index__link" href="#q-words-band-station-tower">What do band, station, Tower and grant key mean?</a></li>
               <li><a class="page-index__link" href="#q-need-account-rogerai">Do I need an account to use RogerAI?</a></li>
               <li><a class="page-index__link" href="#q-install">What do I install, and on what?</a></li>
@@ -336,6 +363,30 @@
         </div>
 
         <div class="faq__group tint-panel">
+          <div class="faq__item">
+            <h3 class="faq__q" id="q-what-is-rogerai">What is RogerAI?</h3>
+            <div class="faq__a">
+              <p>RogerAI, also written Roger AI, is an AI company in Orange County, California. It makes two things: a network where people share open AI models from their own computers through an OpenAI-compatible endpoint, and open models built for local hardware. The website is rogerai.fm.</p>
+              <a class="faq__more tlink" href="/company.html">Company &middot; who we are &rarr;</a>
+            </div>
+          </div>
+
+          <div class="faq__item">
+            <h3 class="faq__q" id="q-who-makes-rogerai">Who makes RogerAI?</h3>
+            <div class="faq__a">
+              <p>RogerAI is made by RogerAI, Inc., a Delaware corporation operating from Orange County, California. Our engineering team has years of experience in high-tech manufacturing and industrial machine learning.</p>
+              <a class="faq__more tlink" href="/company.html">Company &middot; about RogerAI &rarr;</a>
+            </div>
+          </div>
+
+          <div class="faq__item">
+            <h3 class="faq__q" id="q-same-as-other-roger-ai">Is RogerAI the same as other products called Roger AI?</h3>
+            <div class="faq__a">
+              <p>No. Several unrelated products use the name Roger AI. RogerAI is the company at rogerai.fm, based in Orange County, California, and it is not affiliated with other products using the name.</p>
+              <a class="faq__more tlink" href="/company.html">Company &middot; this RogerAI &rarr;</a>
+            </div>
+          </div>
+
           <div class="faq__item">
             <h3 class="faq__q" id="q-words-band-station-tower">What do band, station, Tower and grant key mean?</h3>
             <div class="faq__a">

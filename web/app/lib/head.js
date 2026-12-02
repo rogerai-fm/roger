@@ -7,11 +7,12 @@ const esc = (s) => String(s).replace(/"/g, "&quot;");
 
 // Site-wide head items, in the legacy order: the Organization graph, the icons, the font
 // preload, the footer easter egg.
-const LD_ORG = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://rogerai.fm/#org","name":"RogerAI","legalName":"RogerAI, Inc.","url":"https://rogerai.fm/","logo":"https://rogerai.fm/og-home.png","sameAs":["https://apps.apple.com/us/app/rogerai-fm/id6785743752","https://github.com/rogerai-fm","https://x.com/RogerAI_fm","https://huggingface.co/rogerai-fyi"],"description":"An American AI research and infrastructure company building models for constrained hardware and an OpenAI-compatible network.","subOrganization":{"@id":"https://rogerai.fm/#labs"},"mainEntityOfPage":"https://rogerai.fm/company.html"},{"@type":"ResearchOrganization","@id":"https://rogerai.fm/#labs","name":"RogerAI Labs","url":"https://rogerai.fm/research.html","parentOrganization":{"@id":"https://rogerai.fm/#org"}},{"@type":"WebSite","@id":"https://rogerai.fm/#site","name":"RogerAI","url":"https://rogerai.fm/","publisher":{"@id":"https://rogerai.fm/#org"}}]}<\/script>`;
+const LD_ORG = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://rogerai.fm/#org","name":"RogerAI","alternateName":["Roger AI","rogerai.fm","RogerAI.fm"],"legalName":"RogerAI, Inc.","url":"https://rogerai.fm/","logo":"https://rogerai.fm/og-home.png","sameAs":["https://apps.apple.com/us/app/rogerai-fm/id6785743752","https://github.com/rogerai-fm","https://x.com/RogerAI_fm","https://huggingface.co/rogerai-fyi"],"description":"An American AI research and infrastructure company building models for constrained hardware and an OpenAI-compatible network.","subOrganization":{"@id":"https://rogerai.fm/#labs"},"mainEntityOfPage":"https://rogerai.fm/company.html"},{"@type":"ResearchOrganization","@id":"https://rogerai.fm/#labs","name":"RogerAI Labs","url":"https://rogerai.fm/research.html","parentOrganization":{"@id":"https://rogerai.fm/#org"}},{"@type":"WebSite","@id":"https://rogerai.fm/#site","name":"RogerAI","alternateName":["Roger AI","rogerai.fm"],"url":"https://rogerai.fm/","publisher":{"@id":"https://rogerai.fm/#org"}}]}<\/script>`;
 const SITE_ITEMS = [
   `<link rel="icon" href="favicon.svg" type="image/svg+xml" />`,
   `<link rel="mask-icon" href="favicon.svg" color="#E0231C" />`,
-  `<link rel="apple-touch-icon" href="ping.svg" />`,
+  `<link rel="icon" type="image/png" sizes="96x96" href="favicon-96.png" />`,
+  `<link rel="apple-touch-icon" href="apple-touch-icon.png" />`,
   `<meta name="theme-color" content="#E0231C" />`,
   `<link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />`,
   `<script src="js/easter-egg.js" defer><\/script>`,

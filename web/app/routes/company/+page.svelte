@@ -36,8 +36,8 @@
         <h1>An American AI research and infrastructure company.</h1>
         <p class="research-hero__lead">
           RogerAI builds local-first inference infrastructure and open models for the
-          hardware people and plants already own. We are based in Orange County,
-          California. Our roadmap answers to the machines it runs on rather than to a
+          hardware people and plants already own. RogerAI, sometimes written Roger AI,
+          is based in Orange County, California. Our roadmap answers to the machines it runs on rather than to a
           growth curve.
         </p>
         <!-- Every action is the same solid button (no primary: one highlighted button read as "the current view"). -->
