@@ -22,7 +22,7 @@
         "name": "What is RogerAI?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "RogerAI, also written Roger AI, is an AI company in Orange County, California. It makes two things: a network where people share open AI models from their own computers through an OpenAI-compatible endpoint, and open models built for local hardware. The website is rogerai.fm."
+          "text": "RogerAI (Roger AI) is an AI company in Orange County, California. It makes two things: a network where people share open AI models from their own computers through an OpenAI-compatible endpoint, and open models built for local hardware. The website is rogerai.fm."
         }
       },
       {
@@ -366,7 +366,7 @@
           <div class="faq__item">
             <h3 class="faq__q" id="q-what-is-rogerai">What is RogerAI?</h3>
             <div class="faq__a">
-              <p>RogerAI, also written Roger AI, is an AI company in Orange County, California. It makes two things: a network where people share open AI models from their own computers through an OpenAI-compatible endpoint, and open models built for local hardware. The website is rogerai.fm.</p>
+              <p>RogerAI (Roger AI) is an AI company in Orange County, California. It makes two things: a network where people share open AI models from their own computers through an OpenAI-compatible endpoint, and open models built for local hardware. The website is rogerai.fm.</p>
               <a class="faq__more tlink" href="/company.html">Company &middot; who we are &rarr;</a>
             </div>
           </div>

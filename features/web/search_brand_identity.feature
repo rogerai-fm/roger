@@ -35,12 +35,25 @@ Feature: Search engines can tell that RogerAI, "Roger AI" and rogerai.fm are one
       Given the built App page
       Then its SoftwareApplication "alternateName" is still "RogerAI.fm App" and "RogerAI.fyi"
 
-  Rule: The two-word spelling appears in visible copy, once, where it reads naturally
+  Rule: The two-word spelling appears in visible copy, written one way: "RogerAI (Roger AI)"
+
+    Scenario: The homepage says the spelling where it says what the company is
+      Given a visitor opens the homepage
+      Then the lead under "What RogerAI is." starts with "RogerAI (Roger AI) is an AI company in Orange County, California."
+      And the rest of that lead is unchanged
 
     Scenario: The Company page states the spelling in a sentence
       Given a visitor opens the Company page
-      Then the visible text contains "Roger AI" at least once
-      And the same sentence names "RogerAI" and "Orange County, California"
+      Then the visible text contains the sentence "RogerAI (Roger AI) is based in Orange County, California."
+
+    Scenario: The FAQ opens its first answer with the spelling
+      Given a visitor opens the FAQ page
+      Then the "What is RogerAI?" answer starts with "RogerAI (Roger AI) is an AI company in Orange County, California."
+      And the FAQPage structured data carries the same answer text
+
+    Scenario: The spelling is introduced one way across the site
+      Given any built page of the site
+      Then no visible text or description says "sometimes written Roger AI" or "also written Roger AI"
 
     Scenario: The FAQ answers the questions Google shows for the name
       Given a visitor opens the FAQ page
@@ -57,13 +70,16 @@ Feature: Search engines can tell that RogerAI, "Roger AI" and rogerai.fm are one
       And the answer says RogerAI is at rogerai.fm and is not affiliated with other products using the name
       And the answer names no other company
 
-    Scenario: The homepage title and description are unchanged
+    Scenario: The homepage title is unchanged and the description carries the spelling
       Given the built homepage
       Then the title is still "RogerAI - local AI models and inference infrastructure"
+      And the meta description is "RogerAI (Roger AI) is an American AI research and infrastructure company building open models for constrained hardware alongside an OpenAI-compatible network."
+      And the Open Graph and Twitter descriptions keep their own shorter text
       And the meta description still passes homepage_company_research_branding.feature
+      And the meta description is no longer than 160 characters
 
     Scenario: New copy follows house style
-      Given the new Company and FAQ text
+      Given the new homepage, Company and FAQ text
       Then it contains no em dash
       And it states no metric, customer, revenue figure or player count
 

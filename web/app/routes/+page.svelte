@@ -17,7 +17,7 @@
   const facts = content('index.html');
   const head = siteHead({
     title: 'RogerAI - local AI models and inference infrastructure',
-    desc: 'RogerAI is an American AI research and infrastructure company building open models for constrained hardware alongside an OpenAI-compatible network.',
+    desc: 'RogerAI (Roger AI) is an American AI research and infrastructure company building open models for constrained hardware alongside an OpenAI-compatible network.',
     theme: "inline",
     og: "home",
     css: [...CSS_SHARED, 'home.css', 'money-figure.css', 'band-figure.css'],
@@ -770,7 +770,7 @@
         <span class="sectionno">§3 / COMPANY</span>
         <h2>What RogerAI is.</h2>
         <!-- The hero already says what RogerAI is (ROGERAI_IS); this lead says where, and what we build (founder 2026-11-21). -->
-        <p>RogerAI is an AI company in Orange County, California. We design decentralized networks
+        <p>RogerAI (Roger AI) is an AI company in Orange County, California. We design decentralized networks
           and the marketplace on them, and we pretrain our own models from scratch for machines and
           manufacturing. Our cloud is global. Our footprint is local.</p>
       </div>

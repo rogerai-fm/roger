@@ -82,20 +82,41 @@ test("the iOS app keeps its own alternate names", () => {
 
 /* ---- Rule: the two-word spelling appears in visible copy ---- */
 
-test("the Company page states the spelling in one sentence with the name and the place", () => {
-  const body = text(read("company.html").replace(/<head>[\s\S]*?<\/head>/, "").replace(/<script[\s\S]*?<\/script>/g, ""));
-  const sentences = body.split(/(?<=[.!?])\s+/).filter((s) => /Roger AI/.test(s));
-  assert.ok(sentences.length >= 1, 'a visible sentence contains "Roger AI"');
-  assert.ok(
-    sentences.some((s) => /RogerAI/.test(s) && /Orange County, California/.test(s)),
-    'one "Roger AI" sentence also names RogerAI and Orange County, California',
-  );
+const visibleText = (file) =>
+  text(read(file).replace(/<head>[\s\S]*?<\/head>/, "").replace(/<script[\s\S]*?<\/script>/g, ""));
+const HOME_LEAD =
+  "RogerAI (Roger AI) is an AI company in Orange County, California. We design decentralized networks " +
+  "and the marketplace on them, and we pretrain our own models from scratch for machines and " +
+  "manufacturing. Our cloud is global. Our footprint is local.";
+const COMPANY_SENTENCE = "RogerAI (Roger AI) is based in Orange County, California.";
+const FAQ_OPENING = "RogerAI (Roger AI) is an AI company in Orange County, California.";
+
+test('the homepage lead under "What RogerAI is." starts with the spelling and is otherwise unchanged', () => {
+  const html = read("index.html");
+  const lead = html.match(/<h2[^>]*>What RogerAI is\.<\/h2>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/)?.[1] || "";
+  assert.equal(text(lead), HOME_LEAD);
 });
 
-const companySentence = () => {
-  const body = text(read("company.html").replace(/<head>[\s\S]*?<\/head>/, "").replace(/<script[\s\S]*?<\/script>/g, ""));
-  return body.split(/(?<=[.!?])\s+/).find((s) => /Roger AI/.test(s) && /RogerAI/.test(s)) || "";
-};
+test("the Company page states the spelling in one sentence with the name and the place", () => {
+  assert.ok(visibleText("company.html").includes(COMPANY_SENTENCE), `visible text carries "${COMPANY_SENTENCE}"`);
+});
+
+test('FAQ: the "What is RogerAI?" answer starts with the spelling, visible and in the FAQPage data', () => {
+  const { declared, visible } = faq();
+  assert.ok((declared.get("What is RogerAI?") || "").startsWith(FAQ_OPENING), "FAQPage answer");
+  assert.ok((visible.get("What is RogerAI?") || "").startsWith(FAQ_OPENING), "visible answer");
+});
+
+test("no page introduces the spelling another way", () => {
+  for (const p of allPages()) {
+    const html = read(p);
+    const all = [visibleText(p), ...[...html.matchAll(/content="([^"]*)"/g)].map((m) => decodeHTML(m[1])),
+      ...ldBlocks(html).map((b) => JSON.stringify(b))].join(" ");
+    assert.doesNotMatch(all, /(?:sometimes|also)\s+(?:written|spelled|called)\s+Roger AI/i, p);
+  }
+});
+
+const companySentence = () => COMPANY_SENTENCE;
 
 const faq = () => {
   const html = read("faq.html");
@@ -143,7 +164,7 @@ test("FAQ: the shared-name answer points at rogerai.fm, claims no affiliation, a
   assert.deepEqual(proper, [], "no other proper name appears");
 });
 
-test("the new FAQ and Company copy follows house style", () => {
+test("the new homepage, FAQ and Company copy follows house style", () => {
   const { declared } = faq();
   for (const q of ["What is RogerAI?", "Who makes RogerAI?", "Is RogerAI the same as other products called Roger AI?"]) {
     const a = declared.get(q) || "";
@@ -151,16 +172,24 @@ test("the new FAQ and Company copy follows house style", () => {
     assert.ok(!a.includes(EM_DASH), "no em dash");
     assert.doesNotMatch(a, /\d/, "no figure of any kind");
   }
-  const c = companySentence();
-  assert.ok(c.length > 0, "the Company sentence exists");
-  assert.ok(!c.includes(EM_DASH), "no em dash");
-  assert.doesNotMatch(c, /\d/, "no figure of any kind");
+  for (const c of [companySentence(), HOME_LEAD]) {
+    assert.ok(!c.includes(EM_DASH), "no em dash");
+    assert.doesNotMatch(c, /\d/, "no figure of any kind");
+  }
 });
 
-test("the homepage title and description are unchanged", () => {
+test("the homepage title is unchanged and the description carries the spelling", () => {
   const page = read("index.html");
   assert.match(page, /<title>RogerAI - local AI models and inference infrastructure<\/title>/);
-  assert.match(page, /<meta name="description" content="RogerAI is an American AI research and infrastructure company building open models for constrained hardware alongside an OpenAI-compatible network\." \/>/);
+  const desc = page.match(/<meta name="description" content="([^"]+)"/)?.[1] || "";
+  assert.equal(
+    decodeHTML(desc),
+    "RogerAI (Roger AI) is an American AI research and infrastructure company building open models for constrained hardware alongside an OpenAI-compatible network.",
+  );
+  assert.ok(decodeHTML(desc).length <= 160, "no longer than 160 characters");
+  const social = "American AI research on open models for constrained hardware, and one OpenAI-compatible local endpoint.";
+  assert.equal(decodeHTML(page.match(/<meta property="og:description" content="([^"]+)"/)?.[1] || ""), social);
+  assert.equal(decodeHTML(page.match(/<meta name="twitter:description" content="([^"]+)"/)?.[1] || ""), social);
 });
 
 /* ---- Rule: crawlers get the icon files they request ---- */

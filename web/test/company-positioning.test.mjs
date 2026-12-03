@@ -97,7 +97,8 @@ test("homepage connects company, product, audience, evaluation, and research", (
   const section = home.match(/<section\b[^>]*id="company"[\s\S]*?<\/section>/)?.[0];
   assert.ok(section, "homepage has a Company section");
 
-  assert.match(section, /RogerAI is an AI company/i);
+  // the lead names both spellings (features/web/search_brand_identity.feature, founder 2026-12-03)
+  assert.match(section, /RogerAI \(Roger AI\) is an AI company/);
   assert.match(section, /developers|teams/i);
   assert.match(section, /OpenAI-compatible endpoint/i);
   assert.match(section, /evaluate|install|browse/i);
