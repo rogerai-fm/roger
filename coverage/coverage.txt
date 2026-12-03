@@ -4008,7 +4008,7 @@ rogerai.fm/roger/v7/internal/towercli/guidance.go:150:			spanWords				87.5%
 rogerai.fm/roger/v7/internal/towercli/guidance.go:168:			quoteID					100.0%
 rogerai.fm/roger/v7/internal/towercli/guidance.go:177:			refusalWords				100.0%
 rogerai.fm/roger/v7/internal/towercli/hub.go:133:			tlsWanted				100.0%
-rogerai.fm/roger/v7/internal/towercli/hub.go:142:			runHubInBackground			87.2%
+rogerai.fm/roger/v7/internal/towercli/hub.go:142:			runHubInBackground			86.7%
 rogerai.fm/roger/v7/internal/towercli/hub.go:556:			registerHubNodes			100.0%
 rogerai.fm/roger/v7/internal/towercli/hub.go:606:			limitConns				100.0%
 rogerai.fm/roger/v7/internal/towercli/hub.go:615:			Accept					100.0%
