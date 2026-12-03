@@ -16,6 +16,12 @@ export const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 export const DIST = path.join(WEB, "dist");
 export const SRC = path.join(WEB, "src");
 export const APP = path.join(WEB, "app");
+// The broker source is left out of the public export (.public-export). A test that reads it
+// passes this as its options, test(name, needsBroker, fn), so it skips there and runs here.
+export const BROKER_DIR = path.join(WEB, "..", "cmd", "rogerai-broker");
+export const needsBroker = existsSync(BROKER_DIR)
+  ? {}
+  : { skip: "needs the broker source, which the public export leaves out" };
 
 import { decodeHTML } from "entities";
 // Tag-stripped text: every entity decoded (the full HTML5 table, as a browser would).

@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "path";
+import { needsBroker } from "./_html.mjs";
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = path.join(WEB, "..");
@@ -95,7 +96,7 @@ test("gpu-isolation: the page enumerates four endpoints and never claims 'text o
 // outage (cmd/rogerai-broker/moderation.go groqFailMode) even under require=1 - so the page
 // must never claim screened content "never" reaches a station. Pinned so a future edit
 // cannot quietly restore the overstated absolute the audit caught.
-test("gpu-isolation: the moderation claim is not an unqualified absolute", () => {
+test("gpu-isolation: the moderation claim is not an unqualified absolute", needsBroker, () => {
   const mod = readSrc("cmd/rogerai-broker/moderation.go");
   assert.match(mod, /FAIL OPEN/, "moderation.go documents fail-open on a classifier outage");
   const html = read(PAGE);

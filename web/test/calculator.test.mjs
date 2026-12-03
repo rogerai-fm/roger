@@ -22,7 +22,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { source, decodeMarkup } from "./_html.mjs";
+import { source, decodeMarkup, needsBroker } from "./_html.mjs";
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = path.join(WEB, "..");
@@ -62,7 +62,7 @@ function brokerFee() {
   if (/^[0-9.]+$/.test(flagDecl)) return flagDecl;
   return go("cmd", "rogerai-broker", "curated_pricing.go").match(new RegExp(`const ${flagDecl} = ([0-9.]+)`))?.[1];
 }
-test("calculator: the platform fee is the broker's own, not a number typed twice", () => {
+test("calculator: the platform fee is the broker's own, not a number typed twice", needsBroker, () => {
   // cmd/rogerai-broker/main.go declares the take rate the broker actually applies.
   const fee = brokerFee();
   assert.ok(fee, "the broker declares its fee rate");
@@ -84,7 +84,7 @@ test("calculator: it never prints a price that belongs to someone else", () => {
     "the consumer side must ask for the reader's own price");
 });
 
-test("calculator: the live rate is read, never baked in", () => {
+test("calculator: the live rate is read, never baked in", needsBroker, () => {
   const js = calc();
   assert.match(js, /\/market/, "it reads the live market");
   // And it must have somewhere honest to stand when the read fails or the band is free,
@@ -202,7 +202,7 @@ test("calculator: with no JavaScript it is honest rather than blank", () => {
 // crawler quotes, and the first draft of it was wrong by a factor of 33 - it multiplied
 // to a daily figure and labelled it monthly. Recomputing it from the shipped defaults is
 // the only way that stays true when someone edits a default.
-test("calculator: the printed example is what the printed inputs actually produce", () => {
+test("calculator: the printed example is what the printed inputs actually produce", needsBroker, () => {
   const s = section();
   const val = (id) => Number(s.match(new RegExp(`id="${id}"[^>]*value="([^"]+)"`))?.[1]);
   const fee = Number(brokerFee());
