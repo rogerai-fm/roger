@@ -277,17 +277,22 @@ func (s *Server) handleTrouble(w http.ResponseWriter, r *http.Request) {
 		inferError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	now := s.now()
+	serveFeed(w, log, id, r.URL.Query().Get("since"), s.now(), s.name)
+}
+
+// serveFeed answers one member's read: the feed since its cursor, and the read recorded. The face and
+// the authority's phone path both answer with it, so the phone and a member read the same feed.
+func serveFeed(w http.ResponseWriter, log *AlertLog, id, cursor string, now time.Time, names func(string) string) {
 	var since time.Time
-	if c := r.URL.Query().Get("since"); c != "" {
-		ns, err := strconv.ParseInt(c, 10, 64)
+	if cursor != "" {
+		ns, err := strconv.ParseInt(cursor, 10, 64)
 		if err != nil || ns <= 0 {
 			inferError(w, http.StatusBadRequest, "since must be a cursor this feed gave you")
 			return
 		}
 		since = time.Unix(0, ns)
 	}
-	feed, err := log.Feed(since, now, s.name)
+	feed, err := log.Feed(since, now, names)
 	if err != nil {
 		inferError(w, http.StatusInternalServerError, "the trouble log could not be read")
 		return
@@ -295,6 +300,33 @@ func (s *Server) handleTrouble(w http.ResponseWriter, r *http.Request) {
 	_ = log.RecordRead(id, now)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(feed)
+}
+
+// rogerCall acknowledges a standing call in who's name.
+func rogerCall(w http.ResponseWriter, log *AlertLog, rule, node, who string, now time.Time) {
+	if rule == "" || node == "" {
+		inferError(w, http.StatusBadRequest, "rule and node required")
+		return
+	}
+	if err := log.Roger(rule, node, who, now); err != nil {
+		inferError(w, http.StatusNotFound, "no such standing call")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// standByCall quiets a standing call for 1..8 hours in who's name: an hour at least, eight at most.
+func standByCall(w http.ResponseWriter, log *AlertLog, rule, node, who string, hours float64, now time.Time) {
+	if rule == "" || node == "" {
+		inferError(w, http.StatusBadRequest, "rule and node required")
+		return
+	}
+	hours = min(max(hours, 1), 8)
+	if err := log.StandByAs(rule, node, who, now.Add(time.Duration(hours*float64(time.Hour)))); err != nil {
+		inferError(w, http.StatusNotFound, "no such standing call")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 // handleTroubleRoger serves POST /edge/trouble/roger: the member acknowledges a standing call.
@@ -307,15 +339,11 @@ func (s *Server) handleTroubleRoger(w http.ResponseWriter, r *http.Request) {
 		Rule string `json:"rule"`
 		Node string `json:"node"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil || req.Rule == "" || req.Node == "" {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
 		inferError(w, http.StatusBadRequest, "rule and node required")
 		return
 	}
-	if err := log.Roger(req.Rule, req.Node, s.name(id), s.now()); err != nil {
-		inferError(w, http.StatusNotFound, "no such standing call")
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	rogerCall(w, log, req.Rule, req.Node, s.name(id), s.now())
 }
 
 // handleTroubleStandBy serves POST /edge/trouble/standby: the member quiets a call for 1..8 hours.
@@ -329,21 +357,11 @@ func (s *Server) handleTroubleStandBy(w http.ResponseWriter, r *http.Request) {
 		Node  string  `json:"node"`
 		Hours float64 `json:"hours"`
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil || req.Rule == "" || req.Node == "" {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
 		inferError(w, http.StatusBadRequest, "rule and node required")
 		return
 	}
-	if req.Hours < 1 { // an hour at least, eight at most
-		req.Hours = 1
-	}
-	if req.Hours > 8 {
-		req.Hours = 8
-	}
-	if err := log.StandByAs(req.Rule, req.Node, s.name(id), s.now().Add(time.Duration(req.Hours*float64(time.Hour)))); err != nil {
-		inferError(w, http.StatusNotFound, "no such standing call")
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	standByCall(w, log, req.Rule, req.Node, s.name(id), req.Hours, s.now())
 }
 
 // troubleCaller authenticates the member and finds the log; it writes the refusal itself.
@@ -370,8 +388,16 @@ func (s *Server) troublePost(w http.ResponseWriter, r *http.Request) bool {
 
 // name is the member's name by id, or the id when this node knows no name for it.
 func (s *Server) name(id string) string {
-	if s.serving != nil && s.serving.Names != nil {
-		if n := s.serving.Names(id); n != "" {
+	if s.serving == nil {
+		return id
+	}
+	return nameOr(s.serving.Names, id)
+}
+
+// nameOr is a member's name by id, or the id when names knows none.
+func nameOr(names func(string) string, id string) string {
+	if names != nil {
+		if n := names(id); n != "" {
 			return n
 		}
 	}

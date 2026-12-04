@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"rogerai.fm/roger/v7/internal/edge"
 	"rogerai.fm/roger/v7/internal/edgeauth"
 	"rogerai.fm/roger/v7/internal/towercore/cert"
 )
@@ -104,8 +105,9 @@ func edgeAuthorityTLSConfig(sc *edgeServerCert) *tls.Config {
 }
 
 // edgePlainAuthority wraps the plain listener's mux: once the TLS listener is up every answer says
-// where TLS is and which authority to expect there. The phone's paths are never served here (RULED
-// 2026-10-13, over TLS only): 421 naming the port when TLS is up, 503 when there is no TLS listener.
+// where TLS is and which authority to expect there. The phone's paths and the trouble feed are never
+// served here (RULED 2026-10-13, over TLS only; trouble_feed_phone.feature): 421 naming the port when
+// TLS is up, 503 when there is no TLS listener.
 func edgePlainAuthority(next http.Handler, tlsPort func() int, authorityID string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		port := tlsPort()
@@ -113,18 +115,24 @@ func edgePlainAuthority(next http.Handler, tlsPort func() int, authorityID strin
 			w.Header().Set(edgeTLSHeader, strconv.Itoa(port))
 			w.Header().Set(edgeAuthorityHeader, authorityID)
 		}
-		if strings.HasPrefix(r.URL.Path, "/edge/phone/") {
-			w.Header().Set("Content-Type", "application/json")
-			if port > 0 {
-				w.WriteHeader(http.StatusMisdirectedRequest)
-				_, _ = fmt.Fprintf(w, `{"error":{"message":"a phone's requests are served over TLS on port %d","type":"edge_error"}}`+"\n", port)
-				return
-			}
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = fmt.Fprint(w, `{"error":{"message":"a phone's requests are served only over TLS, and this authority has no TLS listener","type":"edge_error"}}`+"\n")
+		p := r.URL.Path
+		feed := p == edge.TroublePath || strings.HasPrefix(p, edge.TroublePath+"/")
+		if !feed && !strings.HasPrefix(p, "/edge/phone/") {
+			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		w.Header().Set("Content-Type", "application/json")
+		if port > 0 {
+			w.WriteHeader(http.StatusMisdirectedRequest)
+			_, _ = fmt.Fprintf(w, `{"error":{"message":"a phone's requests are served over TLS on port %d","type":"edge_error"}}`+"\n", port)
+			return
+		}
+		msg := "a phone's requests are served only over TLS, and this authority has no TLS listener"
+		if feed {
+			msg = "this Edge cannot serve that privately right now"
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = fmt.Fprintf(w, `{"error":{"message":%q,"type":"edge_error"}}`+"\n", msg)
 	})
 }
 

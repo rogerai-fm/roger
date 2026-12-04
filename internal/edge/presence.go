@@ -333,6 +333,13 @@ func PresenceHandlerFunc(fleet *Fleet, trust func() *cert.Authority, now func() 
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		// Over the authority's TLS listener, which the device has checked against the root, the
+		// answer says claim answers carry a root proof (claim_answer_proof.feature). Never over plain
+		// HTTP, where anyone on the path could add or strip it.
+		if r.TLS != nil {
+			_, _ = w.Write([]byte(`{"ok":true,"claim_proof":true}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	return mux

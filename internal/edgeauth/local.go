@@ -687,6 +687,11 @@ func (l *Local) Claim(c ClaimRequest, now time.Time) (Response, error) {
 		if err != nil {
 			return fmt.Errorf("that certificate could not be issued: %w", err)
 		}
+		// The proof is made before anything is recorded, so a failure here spends no grant.
+		proof, err := signClaimAnswer(l.auth.RootKey(), c.Nonce, c.NodeID, l.Account(), leaf.Raw)
+		if err != nil {
+			return fmt.Errorf("that certificate could not be issued: %w", err)
+		}
 		if err := l.recordIssued(c.NodeID, leaf.SerialNumber.String()); err != nil {
 			return fmt.Errorf("that certificate could not be recorded, so it has NOT been issued: %w", err)
 		}
@@ -699,11 +704,12 @@ func (l *Local) Claim(c ClaimRequest, now time.Time) (Response, error) {
 			return err
 		}
 		resp = Response{
-			NodeID:  c.NodeID,
-			Account: l.Account(),
-			Cert:    EncodeCert(leaf),
-			Root:    EncodeCert(l.auth.Root()),
-			Edge:    l.where,
+			NodeID:     c.NodeID,
+			Account:    l.Account(),
+			Cert:       EncodeCert(leaf),
+			Root:       EncodeCert(l.auth.Root()),
+			ClaimProof: proof,
+			Edge:       l.where,
 		}
 		l.noteJoinerLocked(c.NodeID, "", c.ChecksRootProven(), c.TS)
 		// The adopt's code is spent with the grant, in this same locked step.

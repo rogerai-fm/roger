@@ -828,18 +828,27 @@ func (h *edgeHost) startAuthority() {
 	// client certificate over TLS, so it signs each request with its member key, and this machine
 	// relays the turn to the member that serves the band over its own pinned mutual TLS. Registered
 	// under each path so they win over the "/" catch-all below.
+	member := func(id string) bool {
+		_, ok, err := h.st.fleet.Get(id)
+		return err == nil && ok
+	}
 	phone := edge.PhoneConsumeHandler(edge.PhoneConsume{
-		Fleet: h.st.fleet,
-		Trust: memberTrust,
-		Root:  local.Authority().RootKey(),
-		Member: func(id string) bool {
-			_, ok, err := h.st.fleet.Get(id)
-			return err == nil && ok
-		},
-		Self: edgeCallerCert,
+		Fleet:  h.st.fleet,
+		Trust:  memberTrust,
+		Root:   local.Authority().RootKey(),
+		Member: member,
+		Self:   edgeCallerCert,
 	})
 	for _, p := range []string{edge.PhoneBandsPath, edge.PhoneInferPath, edge.PhoneSpeechPath} {
 		authMux.Handle(p, phone)
+	}
+	// The trouble feed for a phone (features/edge/trouble_feed_phone.feature): the face's feed, read
+	// and answered with a signed body. The plain listener refuses these paths (edgePlainAuthority), so
+	// they are served on the TLS listener only.
+	troubleLog := edgeAlertLog()
+	trouble := edge.TroubleAuthHandler(edge.TroubleAuth{Log: &troubleLog, Names: h.nameOf, Trust: memberTrust, Member: member})
+	for _, p := range []string{edge.TroublePath, edge.TroubleRogerPath, edge.TroubleStandByPath} {
+		authMux.Handle(p, trouble)
 	}
 	// A claim that redeems a routine re-admit revokes the old certificate; this machine's own list
 	// takes it at once, not at the next refresh.
@@ -1315,4 +1324,14 @@ var edgeDeliverOne = func(ctx context.Context, l edge.AlertLog, a edge.Alert, no
 		log.Println("edge: could not deliver an alert:", err)
 	}
 	return out
+}
+
+// nameOf is the name the fleet knows a node by, or "".
+func (h *edgeHost) nameOf(id string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if n, ok, err := h.st.fleet.Get(id); err == nil && ok {
+		return n.Name
+	}
+	return ""
 }

@@ -53,10 +53,20 @@ holds. The phone still proves ITSELF with the request signature; TLS only proves
     names). No JSON field: the enroll and claim bodies stay byte-identical to what an older joiner knows.
 - The port is stable across restarts (`authority-tls-port` beside `authority-port`;
   `ROGERAI_EDGE_AUTHORITY_TLS_BIND` pins it).
-- Served on TLS: the whole authority mux, so `/edge/phone/*`, `/edge/present` and (when that branch
-  lands) the authority-side trouble feed, and enrollment too.
-- On the plain listener, once TLS is up, `/edge/phone/*` is REFUSED: 421 Misdirected Request,
+- Served on TLS: the whole authority mux, so `/edge/phone/*`, `/edge/present`, and enrollment too.
+- The trouble feed for a phone (`/edge/trouble`, `/edge/trouble/roger`, `/edge/trouble/standby`) is
+  served on this listener only (`features/edge/trouble_feed_phone.feature`). Each is a POST with a
+  signed JSON body: `node_id`, `cert`, `since`, `rule`, `node`, `hours`, `nonce`, `ts`, `sig`, the
+  signature over `rogerai-edge-trouble/v1`, node id, path, since, rule, node, hours, nonce and ts,
+  joined by newlines. An authority from before this answers these paths 404: the feed is not there.
+- Over TLS, the presence answer is `{"ok":true,"claim_proof":true}`: this Edge's claim answers carry a
+  root proof (`features/edge/claim_answer_proof.feature`). The plain listener's presence answer never
+  says so.
+- On the plain listener, once TLS is up, `/edge/phone/*` and the trouble feed are REFUSED: 421
+  Misdirected Request,
   `{"error":{"message":"a phone's requests are served over TLS on port <port>","type":"edge_error"}}`.
+  With no TLS listener, the feed is refused 503 ("this Edge cannot serve that privately right now"),
+  never served in the clear.
   Enrollment, claim, root, revocations, pairing and presence stay on plain HTTP: a fresh phone has no
   root to check TLS with yet, and presence keeps working for apps from before.
 - A machine with no node identity of its own serves no TLS listener and says so in its log.
@@ -73,6 +83,27 @@ holds. The phone still proves ITSELF with the request signature; TLS only proves
 - The phone does NOT pin the leaf or its key (it rotates daily). It pins the root and the node id.
 - A handshake that fails any of these is refused and said ("the Edge at this address could not prove
   it is shed"), never retried over plain HTTP.
+
+## Who holds a server certificate
+
+- Only the authority. In the code there is one caller of `cert.Authority.IssueServer`: the
+  authority's TLS listener (`cmd/rogerai/edgeauthtls.go`), with the authority's own node id. No
+  member, face or phone is issued a ServerAuth certificate by the Edge root.
+- The authority role does not move. No command, spec or doc moves it to another node under the
+  same root, and the root key stays with the authority.
+- So a phone can require the URI SAN to be the authority node id it recorded (above) without
+  locking itself out. If moving the authority is ever built, the new node id must reach phones
+  in a form the root signs. A plain-HTTP header is not enough. That would need its own spec, and
+  it must not ship before phones can check it.
+
+## How many phone requests at once
+
+- Two per member and eight per Edge (`phoneMaxPerNode` and `phoneMaxInFlight` in
+  `internal/edge/phoneconsume.go`), so one phone's long streams cannot hold every slot.
+- Past either limit the answer is 503 with `Retry-After: 2` and "this Edge is answering as many
+  phone requests as it can; try again shortly".
+- An app should queue a member's third and later requests itself, and show the 503 only when the
+  Edge is full.
 
 ## What stays the same
 

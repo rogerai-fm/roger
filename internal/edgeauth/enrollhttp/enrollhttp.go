@@ -14,6 +14,9 @@ package enrollhttp
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -234,6 +237,31 @@ func Claim(ctx context.Context, endpoint string, req edgeauth.ClaimRequest) (edg
 			edgeauth.ErrMalformed)
 	}
 	resp.Edge = edgeName(h)
+	return resp, nil
+}
+
+// ClaimProven is Claim for a device that holds root and was told, over the authority's TLS listener,
+// that this Edge sends claim proofs: an answer whose proof does not hold for this request is refused
+// (edgeauth.ErrClaimNotForRequest) and no certificate is returned.
+func ClaimProven(ctx context.Context, endpoint string, req edgeauth.ClaimRequest, root *x509.Certificate) (edgeauth.Response, error) {
+	resp, err := Claim(ctx, endpoint, req)
+	if err != nil {
+		return edgeauth.Response{}, err
+	}
+	if err := edgeauth.VerifyClaimProof(resp, req.Nonce, root); err != nil {
+		return edgeauth.Response{}, err
+	}
+	// The proof holds for what the answer says; the answer must also be for THIS device: its node id,
+	// and a certificate for its own key. Another adopted node that reused this nonce has a good proof
+	// for itself.
+	leaf, err := edgeauth.DecodeCert(resp.Cert)
+	if err != nil {
+		return edgeauth.Response{}, edgeauth.ErrClaimNotForRequest
+	}
+	key, ok := leaf.PublicKey.(ed25519.PublicKey)
+	if !ok || resp.NodeID != req.NodeID || hex.EncodeToString(key) != req.NodeKey {
+		return edgeauth.Response{}, edgeauth.ErrClaimNotForRequest
+	}
 	return resp, nil
 }
 

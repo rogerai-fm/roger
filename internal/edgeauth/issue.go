@@ -82,6 +82,9 @@ type Response struct {
 	// (used, expired, or never minted), so the joiner can say which "no proof" it was. It is a
 	// hint for the message only: a missing proof is refused whatever it says.
 	ProofStatus string `json:"root_proof_status,omitempty"`
+	// ClaimProof, on a claim answer, is the root's signature over the claim's nonce, the node id, the
+	// account and the certificate's hash (claimproof.go). A device from before proofs ignores it.
+	ClaimProof string `json:"claim_proof,omitempty"`
 	// Edge is the name the owner gave this Edge's authority, so a joiner can say which Edge it
 	// joined. It is for display only (EdgeLabel); nothing is decided on it. It is never part of the
 	// answer's body, which stays exactly what an old joiner knows: the wire carries it in a header
