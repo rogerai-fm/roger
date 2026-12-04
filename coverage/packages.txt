@@ -1,8 +1,8 @@
  100.0%  rogerai.fm/roger/v7/cmd/roger-tower
  100.0%  rogerai.fm/roger/v7/cmd/roger-tower-local
-  91.1%  rogerai.fm/roger/v7/cmd/rogerai
+  91.4%  rogerai.fm/roger/v7/cmd/rogerai
  100.0%  rogerai.fm/roger/v7/internal/about
-  92.7%  rogerai.fm/roger/v7/internal/agent
+  92.8%  rogerai.fm/roger/v7/internal/agent
   90.3%  rogerai.fm/roger/v7/internal/audio
   94.2%  rogerai.fm/roger/v7/internal/bddrun
   96.7%  rogerai.fm/roger/v7/internal/brief
@@ -14,14 +14,18 @@
  100.0%  rogerai.fm/roger/v7/internal/ctxsig
   97.7%  rogerai.fm/roger/v7/internal/detect
  100.0%  rogerai.fm/roger/v7/internal/detect/gguftest
-  90.5%  rogerai.fm/roger/v7/internal/edge
+  90.7%  rogerai.fm/roger/v7/internal/edge
   90.4%  rogerai.fm/roger/v7/internal/edge/wire
-  92.7%  rogerai.fm/roger/v7/internal/edgeauth
-  92.6%  rogerai.fm/roger/v7/internal/edgeauth/enrollhttp
+  92.5%  rogerai.fm/roger/v7/internal/edgeauth
+  91.9%  rogerai.fm/roger/v7/internal/edgeauth/enrollhttp
+  98.9%  rogerai.fm/roger/v7/internal/edgeboard
   92.4%  rogerai.fm/roger/v7/internal/edgeclient
+ 100.0%  rogerai.fm/roger/v7/internal/edgemetrics
+ 100.0%  rogerai.fm/roger/v7/internal/edgereport
+ 100.0%  rogerai.fm/roger/v7/internal/edgescene
  100.0%  rogerai.fm/roger/v7/internal/egressguard
   91.7%  rogerai.fm/roger/v7/internal/filelock
-  93.7%  rogerai.fm/roger/v7/internal/fleetview
+  93.8%  rogerai.fm/roger/v7/internal/fleetview
  100.0%  rogerai.fm/roger/v7/internal/glyphs
   91.7%  rogerai.fm/roger/v7/internal/harness
   96.0%  rogerai.fm/roger/v7/internal/hfhub
@@ -64,12 +68,12 @@
   96.2%  rogerai.fm/roger/v7/internal/towercore/link
   92.4%  rogerai.fm/roger/v7/internal/towercore/payauth
   99.3%  rogerai.fm/roger/v7/internal/towercore/placement
-  97.3%  rogerai.fm/roger/v7/internal/towerhub
+  97.2%  rogerai.fm/roger/v7/internal/towerhub
   90.4%  rogerai.fm/roger/v7/internal/towerjoin
   93.8%  rogerai.fm/roger/v7/internal/towerobj
   92.6%  rogerai.fm/roger/v7/internal/towerpin
   97.8%  rogerai.fm/roger/v7/internal/towershim
   92.0%  rogerai.fm/roger/v7/internal/towerstore
-  93.2%  rogerai.fm/roger/v7/internal/tui
+  93.5%  rogerai.fm/roger/v7/internal/tui
   98.9%  rogerai.fm/roger/v7/internal/update
-  94.8%  rogerai.fm/roger/v7/internal/webui
+  95.6%  rogerai.fm/roger/v7/internal/webui
