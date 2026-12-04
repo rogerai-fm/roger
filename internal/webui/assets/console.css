@@ -39,12 +39,12 @@
    the glint stays on-system without touching the JS. */
 :root { --accent: var(--live); }
 
-/* The console has no theme toggle / JS to set data-theme, so honor the OS
-   preference directly: re-apply tokens.css's [data-theme="dark"] values to
-   :root. Values mirror the dark block in tokens.css verbatim; same
-   single-accent discipline. */
+/* With no theme picked (features/console/theme.feature) the console follows the
+   OS preference: re-apply tokens.css's [data-theme="dark"] values to :root.
+   Values mirror the dark block in tokens.css verbatim (a test holds them to it);
+   same single-accent discipline. A picked "light" beats a dark OS. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --white:      #1C1A14;
     --paper:      #0E0D0B;
     --paper-2:    #16140F;
@@ -66,9 +66,33 @@
     --glass:      rgba(14, 13, 11, 0.82);
     --glass-soft: rgba(14, 13, 11, 0.55);
 
+    --e-0: none;
+    --e-1: none;
+    --e-2: 0 1px 2px rgba(0,0,0,0.40);
+    --e-3: 0 10px 34px rgba(0,0,0,0.50), 0 2px 8px rgba(0,0,0,0.40);
+    --e-4: 0 18px 48px rgba(0,0,0,0.58), 0 4px 12px rgba(0,0,0,0.42);
+    --e-glass: 0 1px 0 rgba(255,255,255,0.04) inset;
+
+    /* the rest of the dark block, so auto dark and picked dark are the same */
+    --volt: var(--ink-900);
+    --ember: var(--ink-900);
+    --pulse: var(--live);
+    --gold: var(--ink-700);
+    --volt-tint: var(--paper-2);
+    --ember-tint: var(--paper-2);
+    --pulse-tint: var(--live-tint);
+    --volt-glow: var(--live-glow);
+    --ember-glow: var(--live-glow);
+    --pulse-glow: var(--live-glow);
+    --gold-tint: var(--paper-2);
+
     color-scheme: dark;
   }
 }
+
+/* A picked theme also tells the browser, so its own controls and scrollbars match. */
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
 
 /* =====================================================================
    1. RESET / BASE / UTILITIES
@@ -275,7 +299,24 @@ noscript {
 
 /* ---- the live-link beacon : on air = red, connecting/reconnecting =
    a MONOCHROME pulsing ink dot (per the one-red rule, never amber). ---- */
-.topbar-right { display: inline-flex; align-items: center; }
+.topbar-right { display: inline-flex; align-items: center; gap: 12px; }
+.theme-btn { padding: 3px 8px; border: 1px solid var(--hairline-2); background: transparent; color: var(--ink-500); font-size: var(--t-micro); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.theme-btn:hover { color: var(--ink-900); }
+.theme-btn:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+/* A section heading that closes its section (console-fold.js). The button is the heading's words,
+   so it takes the heading's type; the mark in front says open or closed. */
+.fold-btn { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.fold-btn::before { content: "\25BE"; display: inline-block; width: 1.2em; color: var(--ink-400); }
+.fold-btn[aria-expanded="false"]::before { content: "\25B8"; }
+/* The mark is not read aloud where the browser allows it: aria-expanded already says the state. */
+@supports (content: "x" / "") {
+  .fold-btn::before { content: "\25BE" / ""; }
+  .fold-btn[aria-expanded="false"]::before { content: "\25B8" / ""; }
+}
+.fold-btn:hover::before { color: var(--ink-900); }
+.fold-btn:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+/* Closed sections sit close together, so ten closed headings read as one short list. */
+.panel .sub-head:has(> .fold-btn[aria-expanded="false"]) { margin-top: var(--s-3); margin-bottom: var(--s-2); }
 .conn {
   display: inline-flex;
   align-items: center;
@@ -1655,6 +1696,105 @@ body.is-chat .content { padding-bottom: var(--s-6); }
 #cat-err { color: var(--live); margin: 8px 0 0; }
 .cat-cell { white-space: nowrap; }
 
+/* ---- THE SCENE (console-edge-scene.js; features/edge/board.feature section 17) ----------------
+   The EDGE tab's devices as sprites, the same as the terminal's [3] EDGE. One class per state and
+   per sprite kind: internal/edgescene names them, and a test fails if one is missing here.
+   Ink for what is well, the one red for what needs the owner, a lighter ink for what is dark. */
+.edgescene { margin: 0 0 var(--space-4, 16px); }
+.scene-head { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; font-size: var(--t-sm); }
+.scene-total { color: var(--ink-500); }
+.scene-bar { display: flex; height: 6px; margin: 6px 0 10px; background: var(--hairline); }
+.scene-seg { min-width: 4px; background: currentColor; }
+.scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0; border-top: 2px solid var(--ink-900); }
+.scene-grid.scene-big { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.scene-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 6px 12px; margin: 0;
+  background: none; border: 0; border-top: 0; font: inherit; color: inherit; text-align: center; min-width: 0; }
+button.scene-tile { cursor: pointer; }
+button.scene-tile:focus-visible { outline: 2px solid var(--live); outline-offset: -2px; }
+.scene-tile::before { content: ""; width: 0; height: 12px; border-left: 2px solid currentColor; }
+.scene-wire-broken::before { border-left-style: dotted; }
+.scene-art { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.15; white-space: pre; }
+.scene-name { font-family: var(--font-mono); font-size: var(--t-sm); color: var(--ink-900); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
+.scene-selected .scene-name { background: var(--ink-900); color: var(--paper); }
+.scene-word { font-family: var(--font-mono); font-size: var(--t-xs); }
+.scene-does { font-family: var(--font-mono); font-size: var(--t-xs); color: var(--ink-500); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: var(--t-xs); }
+.scene-state-air { color: var(--ink-900); }
+.scene-state-heard { color: var(--ink-700); }
+.scene-state-near { color: var(--ink-700); }
+.scene-state-trouble { color: var(--live); }
+.scene-state-newdark { color: var(--live); }
+.scene-state-dark { color: var(--ink-500); }
+/* THE REPORT (features/edge/report.feature section 10). Red is the one alarm colour; a line's words
+   carry its meaning without it. */
+/* THE BOARD (features/edge/console_board.feature): a large Edge, one cell per device. The server
+   picks each device's form, state and tint step (internal/edgeboard); these classes draw them. A
+   test fails if a form, a size or a tint step has no class here. The ramp is ink, cool to hot. */
+.edgeboard { margin: 0 0 var(--space-4, 16px); }
+.board-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 8px; font-size: var(--t-sm); }
+.board-filter { flex: 1 1 180px; min-width: 0; max-width: 320px; padding: 4px 8px; border: 1px solid var(--ink-300); background: var(--paper); color: var(--ink-900); font-size: var(--t-sm); }
+.board-pick { display: inline-flex; gap: 4px; align-items: center; color: var(--ink-500); font-size: var(--t-xs); }
+.board-select { padding: 3px 4px; border: 1px solid var(--ink-300); background: var(--paper); color: var(--ink-900); font-family: var(--font-mono); font-size: var(--t-xs); }
+.board-sizes { display: inline-flex; gap: 4px; align-items: center; }
+.board-btn { padding: 3px 8px; border: 1px solid var(--ink-300); background: transparent; color: var(--ink-700); cursor: pointer; font-size: var(--t-xs); }
+.board-btn-on { background: var(--ink-900); border-color: var(--ink-900); color: var(--paper); }
+.board-filter:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.board-select:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.board-btn:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.board-dev:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.board-shown, .board-size { color: var(--ink-500); }
+.board-body { border-top: 2px solid var(--ink-900); padding-top: 8px; }
+.board-group { margin: 0 0 10px; }
+.board-group-head { margin: 0 0 4px; font-size: var(--t-xs); }
+.board-wall { display: flex; flex-wrap: wrap; gap: 2px; align-items: flex-start; }
+.board-dev { margin: 0; padding: 0; border: 1px solid transparent; background: transparent; font-family: var(--font-mono); line-height: 1.2; text-align: left; }
+button.board-dev { cursor: pointer; }
+.board-cell { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; font-size: 14px; line-height: 1; }
+.board-cell .board-name, .board-cell .board-why, .board-cell .board-does, .board-cell .board-reading { display: none; }
+.board-chip { display: inline-flex; gap: 6px; align-items: baseline; max-width: 100%; padding: 2px 8px; border-color: currentColor; font-size: var(--t-xs); }
+.board-chip .board-does, .board-chip .board-reading { display: none; }
+.board-card { display: inline-flex; flex-direction: column; gap: 2px; width: 220px; max-width: 100%; padding: 6px 10px; border-color: currentColor; font-size: var(--t-xs); }
+.board-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-900); font-weight: var(--weight-medium); }
+.board-why, .board-does, .board-reading { color: var(--ink-500); overflow-wrap: anywhere; }
+.board-size-s .board-cell { width: 14px; height: 14px; font-size: 11px; }
+.board-size-m .board-cell { width: 18px; height: 18px; }
+.board-size-l .board-cell { width: 22px; height: 22px; font-size: 16px; }
+/* A tint step replaces the state's colour, never its shape. Step -1 keeps the state's own colour. */
+.board-dev.board-tint-0 { color: var(--ink-300); }
+.board-dev.board-tint-1 { color: var(--ink-400); }
+.board-dev.board-tint-2 { color: var(--ink-700); }
+.board-dev.board-tint-3 { color: var(--ink-900); font-weight: var(--weight-medium); }
+.board-dev.board-tint--2 { color: var(--ink-300); opacity: 0.6; }
+.board-dev.board-selected { background: var(--ink-900); color: var(--paper); opacity: 1; }
+.board-selected .board-name, .board-selected .board-why, .board-selected .board-does, .board-selected .board-reading { color: var(--paper); }
+.board-numbers { display: grid; gap: 6px; padding: 12px 0; }
+.board-number { font-size: var(--t-lead); color: var(--ink-700); }
+.board-loudest { color: var(--ink-900); overflow-wrap: anywhere; }
+.edge-offline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 var(--space-4, 16px); color: var(--ink-500); }
+.edge-offline b { color: var(--ink-900); font-weight: var(--weight-medium); }
+/* An offline agent with its resume and remove (console_parity.feature section 6). */
+.edge-offline-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.edge-offline-item .btn { margin-left: 2px; }
+/* The line that allows another machine: its own row under this machine's controls, the key free
+   to break anywhere so a narrow screen never scrolls sideways. */
+.edge-allow-line { order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.edge-allow-line code { font-family: var(--font-mono); font-size: var(--t-xs); overflow-wrap: anywhere; word-break: break-all; min-width: 0; }
+.board-empty { padding: 12px 0; font-size: var(--t-sm); color: var(--ink-500); }
+
+.edgereport { margin: 0 0 var(--space-4, 16px); border-top: 2px solid var(--ink-900); padding-top: 8px; }
+.report-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: var(--t-sm); }
+.report-window { font: inherit; color: var(--ink-700); background: none; border: 1px solid var(--hairline); padding: 0 6px; cursor: pointer; }
+.report-window-on { color: var(--paper); background: var(--ink-900); border-color: var(--ink-900); }
+.report-window:focus-visible { outline: 2px solid var(--live); outline-offset: 1px; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px 24px; margin-top: 8px; }
+.report-section { min-width: 0; }
+.report-title { margin: 0 0 2px; font-size: var(--t-xs); font-weight: var(--weight-medium); color: var(--ink-500); }
+.report-line { font-size: var(--t-sm); color: var(--ink-900); overflow-wrap: anywhere; }
+.report-alarm { color: var(--live); }
+.report-error { margin-top: 8px; font-size: var(--t-sm); color: var(--live); }
+.scene-kind-mast .scene-art { font-weight: var(--weight-medium); }
+.scene-kind-machine .scene-art, .scene-kind-board .scene-art, .scene-kind-phone .scene-art,
+.scene-kind-roger .scene-art, .scene-kind-agent .scene-art, .scene-kind-device .scene-art { font-weight: var(--weight-regular); }
 /* The endpoint plate under the chat composer (console-channel.js). */
 .channel-plate { margin: 10px 2px 0; font-size: var(--t-xs); }
 .channel-plate .plate-head { margin: 0 0 6px; color: var(--live); font-weight: 600; }

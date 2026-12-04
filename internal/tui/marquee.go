@@ -278,5 +278,5 @@ func (m model) animating(dialSettling bool) bool {
 		(m.mode == modeBrowse || m.mode == modeCommand || m.mode == modeChat || m.mode == modeAgent)
 	return m.relaying || m.agentBusy || m.shareLoading ||
 		m.mode == modeConnecting || m.mode == modePingWorld || toastPending || dialSettling ||
-		m.marqueeRunning()
+		m.marqueeRunning() || m.edgeSceneMoving()
 }

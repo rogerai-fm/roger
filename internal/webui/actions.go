@@ -42,6 +42,9 @@ func decode(r *http.Request, v any) bool {
 	return json.NewDecoder(r.Body).Decode(v) == nil
 }
 
+// maxSettingBody bounds the JSON body of a write that carries one short setting.
+const maxSettingBody = 4 << 10
+
 // handleOnAir toggles a model on/off air. Body: {"model":"..."}.
 func (s *Server) handleOnAir(w http.ResponseWriter, r *http.Request) {
 	var req struct {

@@ -118,6 +118,9 @@ type config struct {
 	SearchKeys      map[string]string            `json:"search_keys,omitempty"`           // a search share's engine key by engine (brave); never printed back
 	SearchTerms     []string                     `json:"search_terms_accepted,omitempty"` // engines whose terms the provider accepted to answer for (share --search)
 	Compact         bool                         `json:"compact,omitempty"`               // windowshade compact-mode toggle (the in-TUI [m] choice, persisted)
+	ConsoleTheme    string                       `json:"console_theme,omitempty"`         // the web console's theme the owner picked: light or dark (absent: the system's)
+	EdgeBoardSize   string                       `json:"edge_board_size,omitempty"`       // the [3] EDGE board size the owner chose with z: s, m or l (absent: auto)
+	EdgeView        string                       `json:"edge_view,omitempty"`             // "classic" keeps the old [3] EDGE map for a small Edge; anything else draws the scene
 	Webui           *bool                        `json:"webui,omitempty"`                 // browser node console: nil/true = on (default), false = off; --no-webui overrides off for a run
 	WebuiOpen       *bool                        `json:"webui_open,omitempty"`            // auto-open the console in a browser at launch: nil/false = no (default; founder respec 2026-07-14 - it hijacked terminal-embedded browsers), true = yes
 	Palette         string                       `json:"palette,omitempty"`               // TUI color layer: ""/"full" = the lamp board (default), "mono" = the mono+red escape hatch. ROGER_PALETTE overrides per-run. (design overhaul increment 0)
@@ -785,6 +788,7 @@ func tuiLimits(cfg config) *tui.LimitStore {
 // the public GitHub client id, the saved share config) plus the login/topup/grant
 // closures, so the in-TUI /share, /login, /topup, /grant flows are real actions.
 func tuiHooks(cfg config) tui.Hooks {
+	setEdgeBoardSize(cfg.EdgeBoardSize) // the live board size starts as the config holds it
 	sessionStore := session.NewStore(session.DefaultDir())
 	h := tui.Hooks{
 		// THE SAME `roger model` the CLI and the console run (modelweb.go).
@@ -901,6 +905,11 @@ func tuiHooks(cfg config) tui.Hooks {
 			c.Compact = on
 			_ = saveConfig(c)
 		},
+		// The [3] EDGE board's size, when the owner chose one with z ("auto" clears it).
+		EdgeBoardSize:     cfg.EdgeBoardSize,
+		EdgeBoardSizeNow:  currentEdgeBoardSize,
+		EdgeScene:         cfg.EdgeView != "classic",
+		SaveEdgeBoardSize: keepEdgeBoardSize,
 		// Persist an in-TUI /theme or /colorblind switch ("auto" / "off" clear the key).
 		SaveTheme: func(mode string) {
 			c := loadConfig()

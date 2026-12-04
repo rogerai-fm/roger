@@ -203,7 +203,8 @@ func (m model) presetForKey(key string) (tea.Model, tea.Cmd, bool) {
 	case "3":
 		// EDGE: the fleet topology - what is on my Edge, and how is it connected.
 		m.enterEdge()
-		return m, m.edgeResume(), true
+		// The scene moves (board.feature section 16): start the fast clock now, not at the next slow beat.
+		return m, tea.Batch(m.edgeResume(), (&m).kickTick()), true
 	case "4":
 		// CONFIG: the in-TUI per-model spend-limits screen.
 		m.enterLimits()

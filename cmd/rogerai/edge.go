@@ -93,11 +93,13 @@ var edgeSubcommands = []edgeSubcommand{
 	{"trouble", "[<node>] [--since <cursor>] [--json|--watch]", "read a member's trouble feed, as the phone does; --watch follows it", 0, 1},
 	{"inventory", "[--json]", "list every unit's software: roger version, OS, kernel, arch, machine, and who is behind", 0, 0},
 	{"events", "[--node <node>] [--since <dur>] [--limit <n>] [--json]", "what happened on this Edge, newest first", 0, 0},
+	{"report", "[--window 1h|8h|24h] [--json]", "is this Edge healthy, what changed, and what needs a look", 0, 0},
 	{"expect", "[<what> [value] [--scope fleet|tag:<tag>|<node>] | rm <what>]", "say what this Edge should look like: roger <version>, serves <band>, agent, maintenance", 0, 2},
 	{"drift", "[--json]", "where this Edge does not match what you expect of it", 0, 0},
 	{"schedule", "[add <start|stop|restart> <agent> [--scope ...] [--every <dur>|--once] | rm <id>]", "leave a maintenance action standing, run on this machine's own pass", 0, 3},
 	{"alert", "[set <metric> <gt|lt> <value> [--scope fleet|<node>|tag:<tag>] | off|on|rm <rule> | test <sink>]", "list the alert rules and what is firing, or change them", 0, 4},
 	{"sink", "[add <webhook|discord|telegram> <url> | rm <id> | test <id>]", "say where an alert should go when it leaves this machine, or show what is configured", 0, 3},
+	{"metrics", "[on [--to-lan] [--names] | off | status [--for <platform>] [--ids] | token [--new]]", "serve this Edge's numbers to an outside dashboard (Prometheus format), read-only, off until you turn it on", 0, 1},
 	{"actuate", "<node> [--yes]", "confirm that a node may change the physical world - the one capability only you can grant", 1, 1},
 	{"enroll", "[name] [--authority <address>] [--code <code> | --root sha256:<fingerprint> | --invite <invite>] [--replace-root] [--yes]", "join this machine to your Edge", 0, 1},
 	{"setup", "", "set up this machine's Edge interactively (new, or join one)", 0, 0},
@@ -218,6 +220,8 @@ func cmdEdge(cfg config, args []string) error {
 		return cmdEdgeInventory(cfg, rest)
 	case "events":
 		return cmdEdgeEvents(cfg, rest)
+	case "report":
+		return cmdEdgeReport(cfg, rest)
 	case "expect":
 		return cmdEdgeExpect(cfg, rest)
 	case "drift":
@@ -228,6 +232,8 @@ func cmdEdge(cfg config, args []string) error {
 		return cmdEdgeAlert(cfg, rest)
 	case "sink":
 		return cmdEdgeSink(cfg, rest)
+	case "metrics":
+		return cmdEdgeMetrics(cfg, rest)
 	case "actuate":
 		return cmdEdgeActuate(cfg, rest)
 	case "enroll":
@@ -283,6 +289,7 @@ var edgeFlags = map[string]bool{
 	"code": true, "root": true, "invite": true, "at": true, "for": true,
 	"capability": true, "authority": true, "account": true, "scope": true, "since": true, "tag": true,
 	"node": true, "limit": true, "lines": true, "every": true, "once": false, "select": true, "health": false,
+	"to-lan": false, "names": false, "new": false, "ids": false, "window": true,
 }
 
 type edgeArgv struct {

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/ownerjoin"
 	"rogerai.fm/roger/v7/internal/store"
 )
 
@@ -31,6 +32,11 @@ type enrolledLook struct {
 	ids      map[string]string
 	alerts   map[string][]string // firing rules by node id; nil: no alerting wired
 	adopting []store.EdgeNode    // adopted, not checked in yet; each holds a live code
+	owner    *ownerjoin.Hooks    // the owner's Towers, when a scenario has any
+	trouble  []edge.TroubleCall  // the standing trouble calls; nil: not wired
+	size     string              // the board size in the config
+	saved    []string            // what SaveEdgeBoardSize was handed
+	scene    bool                // the host asked for the scene on a small Edge
 }
 
 const (
@@ -88,9 +94,21 @@ func (f *enrolledLook) model(t *testing.T, w, h int) model {
 		hooks.EdgeHousehold = func() []edge.Instance { return f.house }
 		hooks.EdgeSelfInstance = func() string { return f.selfInst }
 	}
+	hooks.Owner = f.owner
+	if f.trouble != nil {
+		hooks.EdgeTrouble = func() []edge.TroubleCall { return f.trouble }
+	}
+	hooks.EdgeBoardSize = f.size
+	hooks.EdgeScene = f.scene
+	hooks.SaveEdgeBoardSize = func(v string) { f.saved = append(f.saved, v) }
 	var tm tea.Model = NewWithHooks("http://b", "t", nil, hooks)
 	if h > 0 {
 		tm, _ = tm.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	}
+	if f.owner != nil {
+		var cmd tea.Cmd
+		tm, cmd = tm.Update(OwnerJoinRefresh{})
+		tm = drive(t, tm.(model), cmd)
 	}
 	m := tm.(model)
 	if h <= 0 {

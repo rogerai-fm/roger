@@ -704,7 +704,7 @@ func TestConsoleCarriesTheIntentAndTheSchedules(t *testing.T) {
 					{Expected: "agent", Of: "tag production"},
 				},
 				Drift: []EdgeDriftLine{
-					{Node: "shed", Expected: "roger 6.13.0", Found: "runs 6.9.0", Dark: true},
+					{NodeID: "n_shed", Node: "shed", Expected: "roger 6.13.0", Found: "runs 6.9.0", Dark: true},
 					{Node: "unseen", Expected: "roger 6.13.0", Found: "it has not reported which roger it runs", Unknown: true},
 				},
 				Schedule: []EdgeScheduleLine{
@@ -723,7 +723,8 @@ func TestConsoleCarriesTheIntentAndTheSchedules(t *testing.T) {
 	if len(snap.Expect) != 2 || snap.Expect[0].Differ != 1 || snap.Expect[1].Differ != 0 {
 		t.Fatalf("expect: %+v", snap.Expect)
 	}
-	if len(snap.Drift) != 2 || !snap.Drift[0].Dark || !snap.Drift[1].Unknown {
+	// The device's id rides with its drift, so two devices with one name never cross (2026-11-24).
+	if len(snap.Drift) != 2 || !snap.Drift[0].Dark || !snap.Drift[1].Unknown || snap.Drift[0].NodeID != "n_shed" || snap.Drift[1].NodeID != "" {
 		t.Fatalf("drift: %+v", snap.Drift)
 	}
 	if len(snap.Schedule) != 1 || snap.Schedule[0].ID != "job_1" || len(snap.Schedule[0].Runs) != 1 {

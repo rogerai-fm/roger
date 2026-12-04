@@ -215,6 +215,34 @@ var (
 	edgeFiringVal map[string][]string
 )
 
+// edgeTroubleCalls is every standing trouble call, for the [3] EDGE board: the reading, its
+// threshold, how long it has stood, and whether it was ROGERed or put on stand by. Cached for the
+// same two seconds as what is firing: the screen asks on every refresh.
+func edgeTroubleCalls() []edge.TroubleCall {
+	edgeTroubleMu.Lock()
+	defer edgeTroubleMu.Unlock()
+	if time.Since(edgeTroubleAt) < 2*time.Second {
+		return edgeTroubleVal
+	}
+	calls, err := edgeAlertLog().Standing(time.Now())
+	switch {
+	case err != nil:
+		// Not read is not quiet: nil sends the board back to what is firing, by wording.
+		log.Println("edge: could not read the standing calls:", err)
+		calls = nil
+	case calls == nil:
+		calls = []edge.TroubleCall{} // read, and nothing stands
+	}
+	edgeTroubleVal, edgeTroubleAt = calls, time.Now()
+	return edgeTroubleVal
+}
+
+var (
+	edgeTroubleMu  sync.Mutex
+	edgeTroubleAt  time.Time
+	edgeTroubleVal []edge.TroubleCall
+)
+
 func edgeReadFiring() map[string][]string {
 	l := edgeAlertLog()
 	st, err := l.State()

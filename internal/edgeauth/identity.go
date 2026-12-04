@@ -407,7 +407,7 @@ func (s Store) UpdateTrust(change func(cur Trust, readErr error) (Trust, error))
 	if err != nil {
 		return err
 	}
-	return atomicWriteFile(s.path(TrustFile), b, 0o600)
+	return AtomicWriteFile(s.path(TrustFile), b, 0o600)
 }
 
 // errTrustUnchanged is what a change returns when there is nothing to write.

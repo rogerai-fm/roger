@@ -27,6 +27,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/edgeboard"
 	"rogerai.fm/roger/v7/internal/store"
 )
 
@@ -37,7 +38,7 @@ const (
 	// edgeMaxGraphNodes is how many nodes can be drawn as a graph before the drawing
 	// stops being a drawing. Past it the screen degrades to a list that says so, rather
 	// than to a broken picture.
-	edgeMaxGraphNodes = 24
+	edgeMaxGraphNodes = edgeboard.MaxGraph
 	// edgeListRows bounds the list so a 200-node fleet cannot scroll the terminal; the
 	// list says how many of how many it is showing.
 	edgeListRows = 20
@@ -74,6 +75,8 @@ type edgeState struct {
 	// status is this machine's own place on the Edge (enrolled? rooted where? scanning?),
 	// read once per frame like everything else; nil when no hook is wired.
 	status *edge.SelfStatus
+	// report is the report panel over this screen (features/edge/report.feature §9).
+	report edgeReportState
 	// alerts is the frame's firing rules by node id (nil when the build has no alerting).
 	alerts map[string][]string
 	detail bool
@@ -123,6 +126,14 @@ type edgeState struct {
 	// of that node - its kind, capabilities, the models it serves (shares) or uses, its resources,
 	// and its job. esc/⏎ closes it back to the map.
 	netDetail bool
+	// pageTop is how far the open device page is scrolled, when it is taller than the body.
+	pageTop int
+	// board is what the owner has done to the board (features/edge/board.feature), and trouble the
+	// standing trouble calls it tells states by.
+	board   edgeBoardState
+	trouble []edge.TroubleCall
+	// selfNode is this machine's own record, which the rows leave out (it is the hub).
+	selfNode *store.EdgeNode
 	// actionFocused moves the highlight OFF the node map and onto the WHAT YOU CAN DO buttons, so
 	// the owner can arrow to a button and press enter to run it (2026-09-23: the founder's instinct
 	// was to arrow-key to "Bind Model"). actionSel is the highlighted button while focused. The
@@ -153,6 +164,10 @@ func (m *model) enterEdge() {
 	m.edge.detail = false
 	m.edge.netDetail = false
 	m.edge.actionFocused = false
+	// The board's filter and the Towers page are for one visit: a filter left typing would take
+	// every key on the way back in.
+	m.edge.board.typing, m.edge.board.filter = false, ""
+	m.own.list = false
 	// Open the screen's scan before the snapshot: the frame is drawn from this one read, and it
 	// must already say the scan this screen asked for is running.
 	m.syncScans()
@@ -192,6 +207,9 @@ func (m *model) refreshEdge() {
 	}()
 	m.edge.at = m.edgeNow()
 	m.edge.err = ""
+	if m.edge.report.open {
+		m.edgeReportLoad() // the panel keeps up with the frame
+	}
 	m.edge.status = nil
 	if m.hooks.EdgeStatus != nil {
 		st := m.hooks.EdgeStatus()
@@ -200,6 +218,10 @@ func (m *model) refreshEdge() {
 	m.edge.alerts = nil
 	if m.hooks.EdgeAlerts != nil {
 		m.edge.alerts = m.hooks.EdgeAlerts()
+	}
+	m.edge.trouble = nil
+	if m.hooks.EdgeTrouble != nil {
+		m.edge.trouble = m.hooks.EdgeTrouble()
 	}
 	var list []store.EdgeNode
 	if m.hooks.EdgeFleet != nil {
@@ -215,8 +237,11 @@ func (m *model) refreshEdge() {
 	if st := m.edge.status; st != nil && (st.Enrolled || st.AuthorityHere) {
 		self := m.edgeSelfName()
 		kept := list[:0:0]
+		m.edge.selfNode = nil
 		for _, n := range list {
 			if n.Name == self {
+				own := n
+				m.edge.selfNode = &own
 				continue
 			}
 			kept = append(kept, n)
@@ -357,23 +382,52 @@ func (m *model) onEdgeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.edge.serveModel.open {
 		return m.onEdgeServeModelKey(k)
 	}
+	// And the report panel, until esc (features/edge/report.feature §9).
+	if m.edge.report.open {
+		m.onEdgeReportKey(key)
+		return m, nil
+	}
+	// T lists the Towers and I makes an invite (features/edge/frame_fits.feature). They are taken
+	// here, after every prompt above, so a capital letter typed into a name or a code is a letter.
+	if key == "T" && len(m.own.towers)+len(m.own.pinned) > 0 {
+		m.own.list, m.own.listSel, m.own.listTop = true, 0, 0
+		return m, nil
+	}
+	if cmd, ok := m.ownerInviteKey(key); ok {
+		return m, cmd
+	}
+	if m.edge.detail || m.edge.netDetail {
+		// A page taller than the body scrolls with ↑↓ (features/edge/frame_fits.feature).
+		switch key {
+		case "up", "k":
+			if m.edgePageScroll(-1) {
+				return m, nil
+			}
+		case "down", "j":
+			if m.edgePageScroll(+1) {
+				return m, nil
+			}
+		}
+	}
 	if m.edge.detail {
 		switch key {
 		case "esc", "q", "enter", "i":
-			m.edge.detail = false
+			m.edge.detail, m.edge.pageTop = false, 0
 			return m, nil
 		}
 	}
 	if m.edge.netDetail {
 		switch key {
 		case "esc", "q", "enter", "i":
-			m.edge.netDetail = false
+			m.edge.netDetail, m.edge.pageTop = false, 0
 			return m, nil
 		case "up", "k", "left":
 			m.edgeMoveNetSel(-1)
+			m.edge.pageTop = 0
 			return m, nil
 		case "down", "j", "right":
 			m.edgeMoveNetSel(+1)
+			m.edge.pageTop = 0
 			return m, nil
 		}
 	}
@@ -400,6 +454,17 @@ func (m *model) onEdgeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	// d opens the report over the board or the scene; a filter being typed keeps the letter.
+	if key == "d" && m.edgeReportOpen() {
+		return m, nil
+	}
+	// The mini view and the board take their own keys first (features/edge/board.feature).
+	if m.edgeMini() && m.onEdgeMiniKey(key) {
+		return m, nil
+	}
+	if m.edgeBoardOn() && m.onBoardKey(key) {
+		return m, nil
+	}
 	// i on a NEARBY row of the enrolled map invites that device (§7); anywhere else i opens.
 	if key == "i" && m.edgeMapActive() && !m.edge.actionFocused {
 		if it, _ := m.edgeSelectedNet(); it.cand {
@@ -425,9 +490,19 @@ func (m *model) onEdgeKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.refreshEdge()
 		m.status = stDim.Render("EDGE - re-read the fleet")
 	case "v":
+		// With the scene on, v switches a small Edge between the scene and the classic map.
+		if m.hooks.EdgeScene && m.edgeListNote(m.effWidth()) != edgeLargeNote {
+			m.edge.board.classic = !m.edge.board.classic
+			if m.edge.board.classic {
+				m.status = stDim.Render("EDGE - the classic map (v for the scene)")
+			} else {
+				m.status = stDim.Render("EDGE - the scene (v for the classic map)")
+			}
+			break
+		}
 		// v never pretends: a list the pane forces stays the list, and the status line says why.
 		if why := m.edgeForcedListWhy(); why != "" {
-			m.status = stDim.Render("EDGE - " + why)
+			m.status = stDim.Render(why)
 			break
 		}
 		m.edge.mapList = !m.edge.mapList

@@ -68,6 +68,12 @@ func (m model) compactHeader(w int) string {
 			}
 		}
 		state := stKey.Render(section) + sep + stDim.Render(summary)
+		if m.edgeMini() {
+			// The mini view's first row: the fleet's counts, each with its shape (board.feature D3).
+			counts := m.edgeMiniCounts()
+			state = stKey.Render(section) + sep + counts
+			narrower = []string{counts, counts} // with the account, then without: the counts stay whole
+		}
 		if m.onAir && m.share != nil {
 			state = m.headlineBadge() + sep + state
 		}
@@ -252,6 +258,9 @@ func (m model) compactFooter(w int) string {
 		keys = "↑↓ · ⏎ edit · d clear · esc"
 	case modeEdge:
 		keys = "↑↓ · ⏎ detail · i invite · a approve · esc"
+		if m.edgeMini() {
+			keys = "⏎ expand on what needs you · esc" // the mini view picks no device (board.feature)
+		}
 		if m.edgeEmptySimple() {
 			keys = look.ActionsPlain(look.EmptyEdgeActions)
 		}

@@ -64,7 +64,8 @@ type edgeHost struct {
 	disc    *edge.Discovery
 	every   time.Duration
 	cancel  context.CancelFunc
-	closing bool // set under mu when stop() begins, so a late registerInstance does not orphan a record
+	metrics *edgeMetricsServing // the /metrics endpoint while the owner has it on (edgemetrics.go)
+	closing bool                // set under mu when stop() begins, so a late registerInstance does not orphan a record
 	done    chan struct{}
 	once    sync.Once
 
@@ -164,12 +165,14 @@ func (h *edgeHost) wire(hooks *tui.Hooks) {
 	hooks.EdgeSetPrefer = h.setPrefer
 	hooks.EdgeGrants = h.grants
 	hooks.EdgeAlerts = edgeFiringAlerts
+	hooks.EdgeTrouble = edgeTroubleCalls
 	hooks.EdgeFloor = func(now time.Time) ([]edge.StateSample, []edge.TroubleCall, int, edge.SignOffReport) {
 		l := edgeAlertLog()
 		samples, _ := l.States(now.Add(-24 * time.Hour))
 		calls, rate, so, _ := l.Report(now)
 		return samples, calls, rate, so
 	}
+	hooks.EdgeReport = edgeReportRead
 	hooks.EdgeReads = func() map[string]int64 { reads, _ := edgeAlertLog().Reads(); return reads }
 	hooks.EdgeRoger = func(ruleID, nodeID string) error {
 		return edgeAlertLog().Roger(ruleID, nodeID, edgeOperatorName(), time.Now())
@@ -1079,6 +1082,7 @@ func (h *edgeHost) runPass(ctx context.Context) edge.Report {
 	h.beatInstance(loadConfig())
 	h.observeSelf(time.Now()) // this machine's own row: live household, fresh last-seen
 	h.judgeHealth(time.Now()) // the authority judges the rules, so a dead node still reports
+	h.syncMetrics()
 	if now := time.Now(); h.trustDue(now) {
 		h.trustAt = now
 		if warn := edgeRefreshTrustNow(now); warn != "" {
@@ -1194,6 +1198,7 @@ func (h *edgeHost) stop() {
 		case <-time.After(edgeStopGrace):
 		}
 		h.deregisterInstance()
+		h.stopMetrics()
 		h.closeListeners()
 	})
 }
@@ -1256,6 +1261,7 @@ func (h *edgeHost) judgeHealth(now time.Time) {
 		for _, a := range alerts {
 			log.Println("edge alert:", a)
 		}
+		h.countMetrics(alerts, now)
 		edgeDeliverAlerts(alerts, now)
 	}
 }

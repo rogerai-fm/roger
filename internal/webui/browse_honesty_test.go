@@ -18,14 +18,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
-func consoleJS(t *testing.T) string {
-	t.Helper()
+func consoleJS(t require.TestingT) string {
 	b, err := os.ReadFile("assets/console.js")
-	if err != nil {
-		t.Fatalf("read console.js: %v", err)
-	}
+	require.NoError(t, err, "read console.js")
 	return string(b)
 }
 

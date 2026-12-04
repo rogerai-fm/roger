@@ -22,6 +22,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/edgeboard"
 	"rogerai.fm/roger/v7/internal/glyphs"
 	"rogerai.fm/roger/v7/internal/look"
 )
@@ -152,7 +153,7 @@ func (m model) edgeListNote(w int) string {
 	switch {
 	case m.edge.mapList:
 		return ""
-	case len(m.edge.rows)+len(m.edge.cands) > edgeMaxGraphNodes:
+	case edgeboard.Large(len(m.edge.rows), len(m.edge.cands)): // the members, the nearby, and this machine
 		return edgeLargeNote
 	case !edgeMapFitsTree(edgeSetupContentWidth(w)):
 		return edgeNarrowNote
@@ -160,20 +161,24 @@ func (m model) edgeListNote(w int) string {
 	return edgeShortNote
 }
 
-// edgeForcedListWhy says why the map cannot be drawn when the pane or the Edge forces the list,
-// or "" when v can switch (L1 of the 2026-10-14 review).
+// edgeForcedListWhy is the status line for a v that cannot switch, when the pane or the Edge
+// forces what is drawn, or "" when v can switch (L1 of the 2026-10-14 review).
 func (m model) edgeForcedListWhy() string {
 	if !m.edgeMapActive() || m.edge.mapList {
 		return ""
 	}
 	switch m.edgeListNote(m.effWidth()) {
 	case edgeLargeNote:
-		return "a large Edge is drawn as the list"
+		what := plural(len(m.edge.rows)+1, "device")
+		if n := len(m.edge.cands); n > 0 {
+			what += " and " + strconv.Itoa(n) + " nearby"
+		}
+		return what + " do not fit the tree"
 	case edgeNarrowNote:
-		return "the map needs a wider pane"
+		return "EDGE - the map needs a wider pane"
 	}
 	if m.height > 0 && strings.Contains(m.View(), edgeShortNote) {
-		return "the map needs a taller pane"
+		return "EDGE - the map needs a taller pane"
 	}
 	return ""
 }
@@ -181,6 +186,15 @@ func (m model) edgeForcedListWhy() string {
 // edgeEnrolledLines draws the enrolled screen in at most h rows (h <= 0: every row). The frame is
 // drawn once with every variant tagged, and the fitter only chooses rows among them.
 func (m model) edgeEnrolledLines(w, h int) []string {
+	if m.edge.report.open {
+		return m.edgeReportLines(w, h) // d: the report, over whatever was drawn here
+	}
+	if m.edgeMini() {
+		return m.edgeMiniLines(w) // m is numbers only, on an Edge of any size (board.feature D3)
+	}
+	if m.edgeBoardOn() {
+		return m.edgeBoardLines(w, h) // a large Edge is the board (board.feature D1)
+	}
 	note := m.edgeListNote(w)
 	all := m.edgeEnrolledBuild(w, edgeSetupContentWidth(w), note)
 	phases := []edgeLookOpts{{list: true}}

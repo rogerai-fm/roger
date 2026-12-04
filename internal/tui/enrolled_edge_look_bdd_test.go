@@ -2056,21 +2056,27 @@ func (s *lookBDD) holdsMembers(n int) error {
 
 func (s *lookBDD) opensAsItIs(w, h int) error { s.open(w, h); return nil }
 
-func (s *lookBDD) railRowsCounted() error {
-	if !regexp.MustCompile(`showing \d+-\d+ of 27 units`).MatchString(s.frame()) {
-		return fmt.Errorf("the list does not say how many of how many it shows:\n%s", s.frame())
+// selectionOrShade checks the board marks its selection (one reversed run in the colour frame);
+// the windowshade is numbers only and marks none.
+func (s *lookBDD) selectionOrShade() error {
+	if s.m.compact {
+		return nil
 	}
 	it, _ := s.m.edgeSelectedNet()
-	i, err := s.need(it.name)
-	if err != nil {
-		return err
+	n := 0
+	for _, ln := range s.color {
+		n += strings.Count(ln, "\x1b[7;") + strings.Count(ln, "\x1b[7m")
 	}
-	if !strings.HasPrefix(strings.TrimSpace(s.plain[i]), ">") {
-		return fmt.Errorf("the selection %q is not on screen with its rail:\n%s", it.name, s.frame())
+	if n != 1 || s.at(it.name) < 0 {
+		return fmt.Errorf("the selection %q is not marked once on screen (%d reversed):\n%s", it.name, n, s.frame())
 	}
-	for _, ln := range s.plain {
-		if strings.Contains(ln, "▣ unit-") && !strings.HasPrefix(strings.TrimSpace(ln), "|") && !strings.HasPrefix(strings.TrimSpace(ln), ">") {
-			return fmt.Errorf("a unit row has no rail: %q", ln)
+	return nil
+}
+
+func (s *lookBDD) noUnitDrawn() error {
+	for _, w := range []string{"◉ shed", "▣ garage", "YOUR EDGE NETWORK", "WHAT YOU CAN DO"} {
+		if s.at(w) >= 0 {
+			return fmt.Errorf("the windowshade draws %q:\n%s", w, s.frame())
 		}
 	}
 	return nil
@@ -2155,8 +2161,12 @@ func (s *lookBDD) goldenWords() error {
 		m := s.f.model(s.t, g.w, g.h)
 		m.compact = g.compact
 		out := lookFrame(m)
-		for _, w := range []string{"YOUR EDGE ·", "DISCOVERY", "YOUR EDGE NETWORK", "◉ shed", "▣ garage", "NEARBY",
-			"gentle-ibex-14", "deskside", "WHAT YOU CAN DO", "[i] Invite", "[a] Approve", "esc back"} {
+		words := []string{"YOUR EDGE ·", "DISCOVERY", "YOUR EDGE NETWORK", "◉ shed", "▣ garage", "NEARBY",
+			"gentle-ibex-14", "deskside", "WHAT YOU CAN DO", "[i] Invite", "[a] Approve", "esc back"}
+		if g.compact {
+			words = []string{"[3] EDGE", "m:expand"} // the windowshade is numbers only (board.feature D3)
+		}
+		for _, w := range words {
 			if !strings.Contains(out, w) {
 				return fmt.Errorf("%s lacks %q:\n%s", g.name, w, out)
 			}
@@ -2365,7 +2375,8 @@ func TestEnrolledEdgeLookFeature(t *testing.T) {
 			sc.Step(`^every row outside NEARBY is the same as before the clock moved$`, st.restStill)
 			sc.Step(`^the Edge holds (\d+) members$`, st.holdsMembers)
 			sc.Step(`^the owner opens \[3\] EDGE at (\d+)x(\d+) as it is$`, st.opensAsItIs)
-			sc.Step(`^the units are rail rows, the list says how many of how many it shows, and the selection is on screen$`, st.railRowsCounted)
+			sc.Step(`^no unit card or row is drawn$`, st.noUnitDrawn)
+			sc.Step(`^the selection is on screen, or the windowshade is drawn$`, st.selectionOrShade)
 			sc.Step(`^no "›" mark, no "CANDIDATES", no "a adopts it" and no graph spine is drawn$`, st.noOldGraph)
 			sc.Step(`^the frame matches its committed golden file (\S+)$`, st.matchesGolden)
 			sc.Step(`^the map is still the list and the status line says the map needs a taller pane$`, st.vSaysTallerPane)

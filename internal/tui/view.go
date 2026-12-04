@@ -103,6 +103,34 @@ func (m model) View() string {
 	return m.finishFrame(out, w)
 }
 
+// edgeRowsLeft is how many rows the chrome leaves [3] EDGE's body (0: no measured height).
+func edgeRowsLeft(height int, chrome string) int {
+	if height <= 0 {
+		return 0
+	}
+	return max(1, height-(strings.Count(strings.TrimRight(chrome, "\n"), "\n")+1))
+}
+
+// edgeBodyRows is the rows [3] EDGE's body has in this frame, for the keys that scroll inside it.
+func (m model) edgeBodyRows() int {
+	chrome, at, _ := m.viewChrome()
+	if at < 0 {
+		return 0
+	}
+	return edgeRowsLeft(m.height, chrome)
+}
+
+// viewChrome is the frame without the body that fits itself to the rows left, and where that body
+// goes (-1: nowhere, or the frame is already finished).
+func (m model) viewChrome() (string, int, int) {
+	w := m.effWidth()
+	out, at, _, final := m.layout(w)
+	if final {
+		return out, -1, w
+	}
+	return out, at, w
+}
+
 // fitRows is how many rows the chrome in out leaves a body that fits itself to them. 0 with
 // no measured height: draw it all.
 func (m model) fitRows(out string) int {
@@ -1003,6 +1031,7 @@ func (m model) helpView() string {
 	// The rest of the keys follow at the end, under "more keys".
 	more := [][2]string{
 		{"←/→", "switch section: cycle the [0] AGENT … [?] HELP bar (same as pressing its number) · keep pressing within 2s to keep going, even from AGENT; any other key types. [3] EDGE keeps its arrows for its map"},
+		{"[3] EDGE", "past 24 devices it is the board: one cell a device · / filter · < > sort · w group · t tint by heat or load · z size · click a device, click again to open it · T your Towers · m numbers only"},
 		{"f", "FILTER the band by name (live) - esc clears, enter keeps it applied"},
 		{"t", "YOUR BANDS: switch the dial between OPEN MARKET and your own PRIVATE bands. A private band is hidden from the public list - including from you - so this is where you find it. ⏎ on one whose model runs here opens a DIRECT channel (no broker, no meter); n mints a new code, f clears a revoked row"},
 		{"~", "PRIVATE FREQ: enter SOMEONE ELSE'S frequency code to tune onto their hidden band - esc returns to OPEN MARKET"},

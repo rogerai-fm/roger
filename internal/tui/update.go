@@ -138,6 +138,19 @@ func (m model) onKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// (the 2000s-MP3-player feel) from ANY mode - including chat / AGENT / the command palette
 	// / numeric editors, where plain m is a literal character. Plain m still toggles compact on
 	// the nav screens via presetForKey; alt+m (and /compact) make it reachable "from anywhere".
+	// The board's filter owns every key while it is being typed: letters are text there, never
+	// the keys they are elsewhere (features/edge/board.feature).
+	if m.edge.board.typing && !(m.mode == modeEdge && m.edgeBoardOn()) {
+		m.edge.board.typing, m.edge.board.filter = false, "" // the board went away under the filter
+	}
+	if m.edge.board.typing {
+		key := k.String()
+		if k.Type == tea.KeySpace {
+			key = "space"
+		}
+		m.onBoardFilterKey(key)
+		return m, nil
+	}
 	if nm, cmd, ok := m.onOwnerJoinKey(k); ok {
 		return nm, cmd
 	}

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/edgereport"
 	"rogerai.fm/roger/v7/internal/look"
 	"rogerai.fm/roger/v7/internal/protocol"
 	"rogerai.fm/roger/v7/internal/store"
@@ -108,6 +109,14 @@ type EdgeHooks struct {
 	// state log's samples, the standing trouble calls, the pile-up rate and the sign-off report;
 	// Roger acknowledges a call, StandBy quiets one for a time. Nil = the console shows no floor.
 	Floor func(now time.Time) EdgeFloor
+	// Report is the Edge's report (features/edge/report.feature): the same read `roger edge report`
+	// prints. Nil = this build wired none.
+	Report func(window time.Duration, now time.Time) (edgereport.Report, error)
+	// BoardSize is the board size the owner saved ("s", "m", "l", or "" for auto), and SaveBoardSize
+	// saves a new one ("auto" clears it): the terminal's own setting, so the two agree
+	// (features/edge/console_board.feature, decision D2). Nil = the console cannot save a size.
+	BoardSize     func() string
+	SaveBoardSize func(size string) error
 	// Events is the merged timeline (features/edge/events.feature); nil means this build wired none and
 	// the tab simply has no activity list.
 	Events func(now time.Time, limit int) []EdgeEvent
@@ -139,6 +148,14 @@ type EdgeHooks struct {
 	JoinPrompt       *edge.JoinPrompt
 	PersistentAgents func() []edge.PersistentAgent
 	AgentJobs        func() []edge.AgentJob
+	// ResumeAgent and RemoveAgent are the terminal's u and x on an offline agent, RenameSelf its n
+	// on this roger, SelfInstance this roger's own name, and UserKey this user's public key for
+	// the line that allows another machine (its y). nil = not offered (console_parity.feature 6).
+	ResumeAgent  func(name string) error
+	RemoveAgent  func(name string) error
+	RenameSelf   func(name string) error
+	SelfInstance func() string
+	UserKey      func() string
 	// Now is the snapshot clock. Injectable so a test can assert on an age without
 	// racing the wall clock; nil means time.Now.
 	Now func() time.Time
@@ -326,6 +343,9 @@ func edgeEmptyOf(st edge.SelfStatus, canJoin bool) *edgeEmptyJSON {
 
 type edgeSnap struct {
 	Configured bool `json:"configured"`
+	// Scene is every device as the terminal's [3] EDGE draws it: state, words and sprite, from
+	// internal/edgescene (features/edge/board.feature section 17).
+	Scene *edgeSceneJSON `json:"scene,omitempty"`
 	// SelfInstances is THIS machine's household: the rogers running here, this one among
 	// them. Self is not a row in its own fleet, so its instances ride beside it.
 	SelfInstances []edge.Instance  `json:"self_instances"`
@@ -352,7 +372,13 @@ type edgeSnap struct {
 	// (agent on/off, add agent, prefer) are wired, so the console shows them exactly when they work.
 	AgentActive bool `json:"agent_active"`
 	SelfManage  bool `json:"self_manage"`
-	JobsManage  bool `json:"jobs_manage"`
+	// AgentsManage, RenameSelf, SelfInstance and AllowLine are what the console needs to offer the
+	// terminal's u, x, n and y (console_parity.feature section 6), each only when it works.
+	AgentsManage bool   `json:"agents_manage"`
+	RenameSelf   bool   `json:"rename_self"`
+	SelfInstance string `json:"self_instance,omitempty"`
+	AllowLine    string `json:"allow_line,omitempty"`
+	JobsManage   bool   `json:"jobs_manage"`
 	// The rest of the fleet state the TUI shows, so the console shows the same: nodes adopted but not
 	// yet checked in, the durable agents, and each agent's assignment (bound model + job).
 	Adopting         []edgeNodeJSON         `json:"adopting"`
@@ -405,6 +431,7 @@ type edgeExpectJSON struct {
 
 // edgeDriftJSON is one unit measured against one expectation.
 type edgeDriftJSON struct {
+	NodeID   string `json:"node_id,omitempty"`
 	Node     string `json:"node"`
 	Expected string `json:"expected"`
 	Found    string `json:"found"`
@@ -440,6 +467,7 @@ type EdgeExpectLine struct {
 
 // EdgeDriftLine is one unit measured against one expectation.
 type EdgeDriftLine struct {
+	NodeID   string
 	Node     string
 	Expected string
 	Found    string
@@ -650,6 +678,16 @@ func (s *Server) edgeSnapshot() (edgeSnap, error) {
 	}
 	snap.SelfManage = h.SetAgent != nil && h.AddAgent != nil && h.SetPrefer != nil
 	snap.JobsManage = h.SetAgentJob != nil && h.ClearAgentJob != nil
+	snap.AgentsManage = h.agentsManaged()
+	snap.RenameSelf = h.RenameSelf != nil
+	if h.SelfInstance != nil {
+		snap.SelfInstance = h.SelfInstance()
+	}
+	if h.UserKey != nil {
+		if key := h.UserKey(); key != "" {
+			snap.AllowLine = "roger edge authority allow " + key
+		}
+	}
 	if h.AgentActive != nil {
 		snap.AgentActive = h.AgentActive()
 	}
@@ -697,7 +735,7 @@ func (s *Server) edgeSnapshot() (edgeSnap, error) {
 			snap.Expect = append(snap.Expect, edgeExpectJSON{Expected: e.Expected, Of: e.Of, Differ: e.Differ})
 		}
 		for _, d := range in.Drift {
-			snap.Drift = append(snap.Drift, edgeDriftJSON{Node: d.Node, Expected: d.Expected, Found: d.Found,
+			snap.Drift = append(snap.Drift, edgeDriftJSON{NodeID: d.NodeID, Node: d.Node, Expected: d.Expected, Found: d.Found,
 				Unknown: d.Unknown, Dark: d.Dark})
 		}
 		for _, j := range in.Schedule {
@@ -794,6 +832,8 @@ func (s *Server) edgeSnapshot() (edgeSnap, error) {
 			snap.Sessions = append(snap.Sessions, edgeSessOf(g, now))
 		}
 	}
+	scene := s.edgeSceneOf(list, now)
+	snap.Scene = &scene
 	return snap, nil
 }
 
@@ -818,6 +858,37 @@ func (s *Server) handleEdge(w http.ResponseWriter, r *http.Request) {
 		s.opts.Edge.ScanLease() // the Edge view is open: keep the on-request scan going
 	}
 	s.writeEdge(w)
+}
+
+// handleEdgeReport is the REPORT section: the report for the window asked, exactly as the hook gives
+// it, and the windows on offer. A read: GET only, and a window that is not one of the three is
+// refused before anything is read.
+func (s *Server) handleEdgeReport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	window, err := edgereport.ParseWindow(r.URL.Query().Get("window"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.opts.Edge.Report == nil {
+		http.Error(w, "this build has no report wired to the Edge tab", http.StatusNotImplemented)
+		return
+	}
+	rep, err := s.opts.Edge.Report(window, time.Now())
+	if err != nil {
+		// An Edge that could not be READ is not an empty Edge: the section says so.
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	names := make([]string, 0, len(edgereport.Windows))
+	for _, win := range edgereport.Windows {
+		names = append(names, win.Name)
+	}
+	writeJSON(w, map[string]any{"windows": names, "report": rep})
 }
 
 // handleEdgeAdopt is the owner's click on a candidate. POST-only and token-gated via

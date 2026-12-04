@@ -39,6 +39,7 @@ import (
 	"rogerai.fm/roger/v7/internal/client"
 	"rogerai.fm/roger/v7/internal/detect"
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/edgereport"
 	"rogerai.fm/roger/v7/internal/glyphs"
 	"rogerai.fm/roger/v7/internal/harness"
 	"rogerai.fm/roger/v7/internal/look"
@@ -151,9 +152,27 @@ type Hooks struct {
 	// EdgeAlerts is the alert rules firing right now, by node id, each as its rule wording
 	// ("cpu_temp > 85") - the fleet surface of health.feature §5. Nil = no alerting on this build.
 	EdgeAlerts func() map[string][]string
+	// EdgeTrouble is every standing trouble call (a firing rule on a node), with its reading, its
+	// threshold, how long it has stood, and whether it was ROGERed or put on stand by. The board
+	// (features/edge/board.feature) tells trouble from newly dark from dark with it. nil: EdgeAlerts
+	// alone is used, and every firing rule counts as unanswered.
+	EdgeTrouble func() []edge.TroubleCall
+	// EdgeBoardSize is the board size the owner chose ("s", "m", "l"; anything else is auto), and
+	// SaveEdgeBoardSize persists a new choice (nil: session only).
+	EdgeBoardSize string
+	// EdgeBoardSizeNow, when set, is the size as it stands now, wherever it was last chosen (the
+	// web console saves it too), and wins over the launch copy above (console_board.feature D2).
+	EdgeBoardSizeNow func() string
+	// EdgeScene draws a small Edge as the scene (sprites on a wire) instead of the classic map;
+	// v switches back. The host turns it on unless the config says edge_view: classic.
+	EdgeScene         bool
+	SaveEdgeBoardSize func(string)
 	// EdgeFloor is the floor's raw facts for the console (the state log, the standing calls, the
 	// rate, the sign-off); EdgeRoger acknowledges a call, EdgeStandBy quiets one for a time.
-	EdgeFloor   func(now time.Time) (samples []edge.StateSample, calls []edge.TroubleCall, rate int, so edge.SignOffReport)
+	EdgeFloor func(now time.Time) (samples []edge.StateSample, calls []edge.TroubleCall, rate int, so edge.SignOffReport)
+	// EdgeReport is the Edge's report for a window (features/edge/report.feature): the read that
+	// `roger edge report`, the [3] EDGE panel and the console all draw.
+	EdgeReport  func(window time.Duration, now time.Time) (edgereport.Report, error)
 	EdgeReads   func() map[string]int64 // node id -> when its Roger app last read the trouble feed
 	EdgeRoger   func(ruleID, nodeID string) error
 	EdgeStandBy func(ruleID, nodeID string, d time.Duration) error
@@ -1792,6 +1811,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// response area works (the viewport ignores everything but wheel events). Mouse
 		// reporting is enabled via tea.WithMouseCellMotion in RunWithController.
 		switch m.mode {
+		case modeEdge:
+			// The board answers the mouse: a click selects a device, a second opens it, the wheel
+			// moves by rows (features/edge/board.feature).
+			press := msg.Action == tea.MouseActionPress
+			m.onBoardMouse(msg.X, msg.Y, press && msg.Button == tea.MouseButtonLeft,
+				msg.Button == tea.MouseButtonWheelUp, msg.Button == tea.MouseButtonWheelDown)
 		case modeChat:
 			m.chatVP, _ = m.chatVP.Update(msg)
 			m.chatUnstuck = !m.chatVP.AtBottom()
@@ -4996,7 +5021,7 @@ func (m model) footer(w int) string {
 		}
 		return modalFooter(m.effWidth(), left, m.accountTag(true), m.status)
 	case modeEdge:
-		left = stDim.Render("↑↓ select  ·  ⏎ detail  ·  i invite · a approve  ·  r re-read  ·  esc back")
+		left = stDim.Render(m.edgeReportFooter("↑↓ select  ·  ⏎ detail  ·  i invite · a approve  ·  r re-read  ·  esc back"))
 		if m.narrow() {
 			left = stDim.Render("↑↓ · ⏎ detail · i invite · a approve · esc")
 		}

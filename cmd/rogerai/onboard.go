@@ -46,14 +46,7 @@ func welcomeOnLaunch(cfg config, tty bool) (config, bool) {
 // show-again flag) and nothing else, re-reading the file under the config lock first so no
 // other writer's section is touched.
 func saveWelcomeSeen() error {
-	release, err := acquireConfigLock()
-	if err != nil {
-		return err
-	}
-	defer release()
-	c := loadConfig()
-	c.WelcomeSeen, c.WelcomeAgain = true, false
-	return saveConfigLocked(c)
+	return saveSetting(func(c *config) { c.WelcomeSeen, c.WelcomeAgain = true, false })
 }
 
 // tuiLaunch is the no-args launch up to the TUI, in order: the version boot (once per

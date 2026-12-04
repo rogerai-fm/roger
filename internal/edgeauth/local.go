@@ -67,7 +67,7 @@ func Designate(edgeDir, where string) (*Local, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := atomicWriteFile(filepath.Join(dir, whereFile), []byte(where), 0o600); err != nil {
+	if err := AtomicWriteFile(filepath.Join(dir, whereFile), []byte(where), 0o600); err != nil {
 		return nil, err
 	}
 	// cert.LoadOrCreate's third rung: nothing configured and nothing stored, so it
@@ -1074,7 +1074,7 @@ func (l *Local) writeJSON(name string, from any) error {
 	if err != nil {
 		return err
 	}
-	return atomicWriteFile(filepath.Join(l.dir, name), b, 0o600)
+	return AtomicWriteFile(filepath.Join(l.dir, name), b, 0o600)
 }
 
 // --- custody: where this machine keeps its root and its revocations ------
@@ -1107,10 +1107,10 @@ func (f *fileCustody) SaveRoot(keyPEM, certPEM []byte) error {
 	if _, err := os.Stat(filepath.Join(f.dir, RootKeyFile)); err == nil {
 		return ErrRootExists
 	}
-	if err := atomicWriteFile(filepath.Join(f.dir, RootKeyFile), keyPEM, 0o600); err != nil {
+	if err := AtomicWriteFile(filepath.Join(f.dir, RootKeyFile), keyPEM, 0o600); err != nil {
 		return err
 	}
-	return atomicWriteFile(filepath.Join(f.dir, RootCertFile), certPEM, 0o600)
+	return AtomicWriteFile(filepath.Join(f.dir, RootCertFile), certPEM, 0o600)
 }
 
 const revokedFile = "revoked.json"
@@ -1144,7 +1144,7 @@ func (f *fileCustody) SaveRevoked(serial string) error {
 	if err != nil {
 		return err
 	}
-	return atomicWriteFile(filepath.Join(f.dir, revokedFile), b, 0o600)
+	return AtomicWriteFile(filepath.Join(f.dir, revokedFile), b, 0o600)
 }
 
 // parseSerial reads a certificate serial back out of its decimal string form, which is

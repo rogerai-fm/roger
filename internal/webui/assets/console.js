@@ -1800,6 +1800,9 @@
       show($("edge-disabled"), true);
       show($("edge-empty"), false);
       show($("edge-stage"), false);
+      // The board and the picked device's card live outside the stage: they go with it.
+      show($("edge-board"), false);
+      show($("edge-detail"), false);
       return;
     }
     show($("edge-disabled"), false);
@@ -1858,7 +1861,11 @@
     }
     show($("edge-stage"), !empty);
     if (!empty) {
-      if (d.too_many) {
+      if (edgeBoardOn(d)) {
+        // THE BOARD replaces the picture and the long list: it is not drawn above them.
+        show($("edge-graph-wrap"), false);
+        show($("edge-list-wrap"), false);
+      } else if (d.too_many) {
         show($("edge-graph-wrap"), false);
         show($("edge-list-wrap"), true);
         edgeRenderList(d);
@@ -1868,6 +1875,10 @@
         edgeRenderGraph(d);
       }
     }
+    edgeRenderScene(d);
+    edgeLoadBoard(d);
+    edgeLoadReport(d);
+    edgeRenderOffline(d);
     edgeRenderNearby(d);
     edgeRenderCandidates(d);
     edgeRenderAdopting(d);
@@ -2055,6 +2066,82 @@
     });
   }
 
+  // edgeRenderScene draws THE SCENE: the devices as the terminal's [3] EDGE draws them. The server
+  // sends the states and the sprites (d.scene); a click selects the device, as a row does.
+  var edgeSceneStop = null;
+  function edgeRenderScene(d) {
+    var box = $("edge-scene");
+    if (!box || !window.RogerConsoleEdgeScene) return;
+    if (edgeSceneStop) edgeSceneStop();
+    edgeSceneStop = window.RogerConsoleEdgeScene.render(document, box, d, {
+      big: box.clientWidth >= 900 && ((d.scene && d.scene.devices) || []).length <= 12,
+      selected: edgeSel, select: edgeSelect, win: window
+    });
+  }
+
+  // THE BOARD (features/edge/console_board.feature): a large Edge as the terminal's [3] EDGE draws
+  // it. The server arranges it with the terminal's rules; console-edge-board.js asks for it
+  // (controller) and lays it out (render). This hands them the page's reads, writes and clock.
+  var EDGE_BOARD_EVERY_MS = 2000;
+  var EDGE_BOARD_PAUSE_MS = 250;
+  var EDGE_BOARD_NARROW_PX = 700, EDGE_BOARD_WIDE_PX = 1100; // below: the smallest size; from: the largest
+  var edgeBoardCtl = null;
+
+  // edgeBoardOn: the rule that picks the board over the scene is the server's (edgeboard.Large).
+  function edgeBoardOn(d) {
+    return !!(d && d.scene && d.scene.large);
+  }
+
+  function edgeLoadBoard(d) {
+    var box = $("edge-board");
+    if (!box || !window.RogerConsoleEdgeBoard) return;
+    if (!edgeBoardCtl) {
+      edgeBoardCtl = window.RogerConsoleEdgeBoard.controller({
+        get: apiGet, post: apiPost, error: toastErr,
+        every: EDGE_BOARD_EVERY_MS, pause: EDGE_BOARD_PAUSE_MS, narrow: EDGE_BOARD_NARROW_PX, wide: EDGE_BOARD_WIDE_PX,
+        now: function () { return Date.now(); },
+        setTimeout: function (f, ms) { return setTimeout(f, ms); },
+        clearTimeout: function (t) { clearTimeout(t); },
+        width: function () { return (box.parentNode && box.parentNode.clientWidth) || document.documentElement.clientWidth || 0; },
+        hide: function () { show(box, false); },
+        fail: function (message) { window.RogerConsoleEdgeBoard.fail(document, box, message); },
+        draw: function (res, view) {
+          view.selected = edgeSel;
+          view.select = edgeSelect;
+          view.report = function () { var r = $("edge-report"); if (r && r.scrollIntoView) r.scrollIntoView(); };
+          window.RogerConsoleEdgeBoard.render(document, box, res, view);
+        }
+      });
+    }
+    edgeBoardCtl.load(d);
+  }
+
+  // edgeLoadReport draws THE REPORT under the scene: `roger edge report` in the browser. The server
+  // sends every figure, every word and the windows on offer; "" asks for its default window.
+  // The report reads the whole alert history, so it is read when the tab first shows it, when a
+  // window is picked, and then slowly: never on the one-second tick that redraws the scene. It is
+  // read on the authority only: a member machine has no report to read.
+  var EDGE_REPORT_EVERY_MS = 30000;
+  var edgeReportWindow = "", edgeReportAt = 0, edgeReportSeq = 0;
+  function edgeLoadReport(d, now) {
+    var box = $("edge-report");
+    if (!box || !window.RogerConsoleEdgeReport) return;
+    if (!d || !d.self_status || !d.self_status.authority_here) { show(box, false); edgeReportAt = 0; return; }
+    if (!now && Date.now() - edgeReportAt < EDGE_REPORT_EVERY_MS) return;
+    edgeReportAt = Date.now();
+    var seq = ++edgeReportSeq; // an older answer never overwrites a newer one
+    apiGet("/api/edge/report?window=" + encodeURIComponent(edgeReportWindow)).then(function (res) {
+      if (seq !== edgeReportSeq) return;
+      window.RogerConsoleEdgeReport.render(document, box, res, {
+        pick: function (w) { edgeReportWindow = w; edgeLoadReport(d, true); }
+      });
+    }).catch(function (e) {
+      // A report that could not be READ is an error on screen, never an empty report.
+      if (seq !== edgeReportSeq) return;
+      window.RogerConsoleEdgeReport.fail(document, box, e.message);
+    });
+  }
+
   var edgeNearbyCtl = null, edgeNearbyIDs = "";
 
   // edgeRenderNearby draws the NEARBY rows with Invite and Approve. While an invite or a phrase is
@@ -2108,11 +2195,71 @@
     show(box, true);
   }
 
+  // edgeRenderOffline lists the agents kept on this Edge whose roger is not running, as the
+  // terminal draws them (features/edge/console_parity.feature section 4).
+  // edgeResuming is when each agent was resumed here. Until it shows up among the rogers here it
+  // still reads as offline, so for a short while it says "starting" instead of offering a resume
+  // (the server refuses a second one for the same while: edge_parity.go resumeWait).
+  var edgeResuming = {};
+  var EDGE_RESUME_WAIT_MS = 30000;
+  function edgeStarting(name) {
+    return edgeResuming[name] && Date.now() - edgeResuming[name] < EDGE_RESUME_WAIT_MS;
+  }
+
+  function edgeRenderOffline(d) {
+    var box = $("edge-offline");
+    if (!box || !window.RogerConsoleEdgeInspect) return;
+    var list = window.RogerConsoleEdgeInspect.offline(d);
+    box.innerHTML = "";
+    show(box, list.length > 0);
+    if (!list.length) return;
+    box.appendChild(el("span", "eyebrow", "OFFLINE AGENTS"));
+    list.forEach(function (a) {
+      var item = el("span", "edge-offline-item", "\u25c7 ");
+      item.appendChild(el("b", null, a.name));
+      if (a.on) item.appendChild(el("span", null, " on " + a.on));
+      // The terminal's u and x (console_parity.feature section 6), when this build can do them.
+      if (d.agents_manage && edgeStarting(a.name)) {
+        item.appendChild(el("span", "muted", " starting"));
+      } else if (d.agents_manage) {
+        var resume = el("button", "btn small", "resume");
+        resume.setAttribute("type", "button");
+        resume.setAttribute("aria-label", "resume " + a.name);
+        resume.addEventListener("click", function () {
+          resume.disabled = true; // one press: a second would start a second roger
+          apiPost("/api/edge/agent/resume", { name: a.name }).then(function (d2) {
+            edgeResuming[a.name] = Date.now();
+            toast("resuming " + a.name + ": it returns to the rogers here shortly");
+            edgeRender(d2);
+          }).catch(function (e) { resume.disabled = false; toastErr(e); });
+        });
+        var remove = el("button", "btn small ghost", "remove");
+        remove.setAttribute("type", "button");
+        remove.setAttribute("aria-label", "remove " + a.name);
+        remove.addEventListener("click", function () {
+          if (remove.disabled) return;
+          if (!window.confirm("Remove " + a.name + "?\n\nIt is no longer kept and will not be offered to resume. A roger that is running is not stopped.")) return;
+          remove.disabled = true;
+          apiPost("/api/edge/agent/remove", { name: a.name }).then(function (d2) {
+            toast("removed " + a.name + ": it is no longer kept and will not be offered to resume. A roger that is running is not stopped.");
+            edgeRender(d2);
+          }).catch(function (e) { remove.disabled = false; toastErr(e); });
+        });
+        item.appendChild(resume);
+        item.appendChild(remove);
+      }
+      box.appendChild(item);
+    });
+  }
+
   // edgeSelect picks a node or candidate BY ID. The selection is sticky across reads: a
   // node arriving, going dark or being forgotten never moves it onto a different machine.
   function edgeSelect(id) {
     edgeSel = (edgeSel === id) ? null : id;
     if (edgeLast) edgeRender(edgeLast);
+    // The picked device's card is brought into view: on a large Edge it is under the board.
+    var card = $("edge-detail");
+    if (edgeSel && card && !card.hidden && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
   }
 
   function edgeFind(d, id) {
@@ -2281,9 +2428,13 @@
     if (andon) {
       andon.innerHTML = "";
       var on = 0, trouble = 0, dark = 0;
+      // Under THE BOARD the rack folds: the board already draws every unit, so only a unit in
+      // trouble gets a tile here. Every unit is still counted in the line under the tiles.
+      var folded = edgeBoardOn(d);
       (f.units || []).forEach(function (u) {
         var cls = u.state === "TROUBLE" ? "trouble" : u.state === "DARK" ? "dark" : "air";
         if (cls === "air") on++; else if (cls === "trouble") trouble++; else dark++;
+        if (folded && cls !== "trouble") return;
         var tile = el("div", "edge-tile edge-tile--" + cls);
         tile.appendChild(el("div", "edge-tile__name mono", edgeName(u)));
         var since = u.since_s > 0 ? edgeAge(u.since_s) : "";
@@ -2307,6 +2458,7 @@
         foot.appendChild(el("span", "edge-foot__part" + (on ? "" : " muted"), on + " on air"));
         foot.appendChild(el("span", "edge-foot__part" + (trouble ? " live" : " muted"), trouble + " trouble"));
         foot.appendChild(el("span", "edge-foot__part muted", dark + " dark"));
+        if (folded) foot.appendChild(el("span", "edge-foot__part muted", "the board above draws the rest"));
       }
     }
     var head = $("edge-trouble-head");
@@ -2603,13 +2755,28 @@
     return "";
   }
 
+  // edgeSelf is this machine's rename and allow controls (console-edge-self.js).
+  var edgeSelf = window.RogerConsoleEdgeSelf ? window.RogerConsoleEdgeSelf.create({
+    post: apiPost,
+    redraw: function (d) { edgeRender(d); },
+    toast: function (words) { toast(words); },
+    error: toastErr,
+    copy: copyText
+  }) : null;
   function edgeRenderSelfControls(d) {
     var bar = $("edge-self-controls");
     if (!bar) return;
-    if (!d.self_manage) { bar.innerHTML = ""; show(bar, false); return; }
+    // A name being typed, or the prefer list held open, is never wiped by the poll, and an open
+    // rename is left alone wherever the focus went, so what was typed stays.
+    if (edgeFormBusy(bar)) return;
+    if (edgeSelf && edgeSelf.keep(bar, d)) return;
+    var any = d.self_manage || d.rename_self || d.allow_line;
+    if (!any) { bar.innerHTML = ""; show(bar, false); return; }
     bar.innerHTML = "";
     var label = el("span", "mono muted small", (d.self || "this machine") + " \u00b7");
     bar.appendChild(label);
+    if (edgeSelf) edgeSelf.draw(document, bar, d);
+    if (!d.self_manage) { show(bar, true); return; }
 
     // Agent role: one toggle button (Stop/Make Agent).
     var agentBtn = el("button", "btn small" + (d.agent_active ? "" : " ghost"), d.agent_active ? "stop agent" : "make agent");
@@ -2677,6 +2844,14 @@
     // A rename or job form the operator is TYPING into must not be wiped by the poll.
     if (edgeFormBusy(card)) return;
     var n = f.n;
+    // On a large Edge the card sits directly under THE BOARD, where the owner clicked; on a small
+    // one it stays in the stage, beside the picture.
+    var board = $("edge-board"), stage = $("edge-stage");
+    if (edgeBoardOn(d) && board) {
+      if (board.nextSibling !== card) board.parentNode.insertBefore(card, board.nextSibling);
+    } else if (stage && card.parentNode !== stage) {
+      stage.appendChild(card);
+    }
     card.innerHTML = "";
     var title = el("div", "card-title", (f.cand ? "CANDIDATE · " : "NODE · ") + edgeName(n));
     card.appendChild(title);
@@ -2692,6 +2867,17 @@
       edgeKV(card, i === 0 ? "transports" : "", t.kind + (t.addr ? "  " + t.addr : ""));
     });
     if (n.via) edgeKV(card, "reached through", n.via);
+    // What the terminal's machine and device pages add (console-edge-inspect.js), as text.
+    if (window.RogerConsoleEdgeInspect) {
+      window.RogerConsoleEdgeInspect.rows(d, n).forEach(function (r) {
+        edgeKV(card, r.k, r.v, r.cls);
+        if (!r.copy) return;
+        var copy = el("button", "btn small ghost", "copy");
+        copy.setAttribute("type", "button");
+        copy.addEventListener("click", function () { copyText(r.v, copy); });
+        card.appendChild(copy);
+      });
+    }
     (n.instances || []).forEach(function (i, idx) {
       var line = "/" + i.name + "  " + edgeMarks(i) + ((i.bands || []).length ? "  serves " + i.bands.join(", ") : "");
       var job = edgeJobFor(d, i.name);
@@ -3760,6 +3946,25 @@
       if (e.status === 403) { show($("app"), false); show($("auth-gate"), true); }
     });
     connectSSE();
+    // Light or dark (console-theme.js): the choice is saved in roger's config, not in this browser.
+    if (window.RogerConsoleTheme) {
+      window.RogerConsoleTheme.mount(document, $("theme-btn"), {
+        save: function (theme) { return apiPost("/api/theme", { theme: theme }); },
+        error: toastErr
+      });
+    }
+    // Sections the owner closed (console-fold.js): a convenience kept in this browser only.
+    if (window.RogerConsoleFold) {
+      window.RogerConsoleFold.mount(document, {
+        all: $("edge-fold-all"),
+        store: function () { return window.localStorage; },
+        // The control speaks for the sections on show, so it is named again whenever the tab
+        // shows or hides something.
+        watch: function (again) {
+          new MutationObserver(again).observe($("panel-edge"), { attributes: true, attributeFilter: ["hidden"], subtree: true });
+        }
+      });
+    }
     // The one-time welcome card, the same one the TUI shows (console-welcome.js).
     if (window.RogerConsoleWelcome) {
       window.RogerConsoleWelcome.mount(document, {

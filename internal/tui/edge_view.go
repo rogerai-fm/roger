@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/edgeboard"
 	"rogerai.fm/roger/v7/internal/glyphs"
 	"rogerai.fm/roger/v7/internal/store"
 )
@@ -205,13 +206,11 @@ func (m model) edgeViewH(w, h int) string {
 		return b.String()
 	}
 
-	if st.detail {
-		m.edgeDetailView(w, line)
-		return b.String()
+	if m.own.list {
+		return strings.Join(m.ownerListLines(w, h), "\n") + "\n"
 	}
-	if st.netDetail {
-		m.edgeNetDetailView(w, line)
-		return b.String()
+	if st.detail || st.netDetail {
+		return strings.Join(edgePageFit(m.edgePageLines(w), h, st.pageTop), "\n") + "\n"
 	}
 	// The NEARBY invite panel (empty_edge_simple.feature §7) owns the enrolled view while it is open,
 	// the way it owns the empty state: the QR and the join line, until esc.
@@ -444,23 +443,15 @@ type edgeAction struct {
 // therefore be asked (features/edge/addressed_inference.feature). A CLAIMED-but-unverified serve does
 // not count - nothing routes to it.
 func edgeItemServes(it edgeNetItem) (string, bool) {
+	var insts []store.EdgeInstance
 	if it.inst != nil {
-		for _, c := range it.inst.Caps {
-			if c.Name == string(edge.Serve) && c.State == string(edge.Verified) && len(it.inst.Bands) > 0 {
-				return it.inst.Bands[0], true
-			}
-		}
+		insts = append(insts, *it.inst)
 	}
 	if it.node != nil {
-		for _, in := range it.node.Instances {
-			for _, c := range in.Caps {
-				if c.Name == string(edge.Serve) && c.State == string(edge.Verified) && len(in.Bands) > 0 {
-					return in.Bands[0], true
-				}
-			}
-		}
+		insts = append(insts, it.node.Instances...)
 	}
-	return "", false
+	model := edgeboard.Served(insts)
+	return model, model != ""
 }
 
 func (m model) edgeActions() []edgeAction {
@@ -1046,4 +1037,46 @@ func (m model) edgeDetailView(w int, line func(string)) {
 	}
 	line("")
 	line("  " + stDim.Render("esc closes · ↑↓ moves the selection"))
+}
+
+// edgePageLines is the open device page, every row of it.
+func (m model) edgePageLines(w int) []string {
+	var lines []string
+	line := func(s string) { lines = append(lines, edgeFold(truncVisible(strings.TrimRight(s, " "), w))) }
+	if m.edge.detail {
+		m.edgeDetailView(w, line)
+	} else {
+		m.edgeNetDetailView(w, line)
+	}
+	return lines
+}
+
+// edgePageFit windows a device page to the h rows the body has (features/edge/frame_fits.feature):
+// the name row stays, the rows under it scroll from top, and the last row says which way there is
+// more. A page that fits, or a frame with no measured height, is drawn whole.
+func edgePageFit(lines []string, h, top int) []string {
+	room := h - 2 // the name row and the row that says where the page is
+	if h <= 0 || len(lines) <= h || room < 1 {
+		return lines
+	}
+	body := lines[1:]
+	top = max(0, min(top, len(body)-room))
+	foot := "more below · ↓ scrolls · esc back to the map"
+	if top+room >= len(body) {
+		foot = "end · ↑ scrolls · esc back to the map"
+	}
+	out := append([]string{lines[0]}, body[top:top+room]...)
+	return append(out, "  "+stDim.Render(foot))
+}
+
+// edgePageScroll scrolls an open device page that is taller than the body by delta rows, and
+// reports whether it is that tall (a page that fits leaves the arrows to what they did before).
+func (m *model) edgePageScroll(delta int) bool {
+	h := m.edgeBodyRows()
+	n := len(m.edgePageLines(m.effWidth()))
+	if h <= 0 || n <= h || h < 3 {
+		return false
+	}
+	m.edge.pageTop = max(0, min(m.edge.pageTop+delta, n-1-(h-2)))
+	return true
 }

@@ -368,29 +368,36 @@ func (l AlertLog) capHistory() error {
 // line carries a timestamp, a rule, a node and a metric, so it is far more than this.
 const minHistoryLine = 40
 
-// Recent is the last n alerts, newest last.
-func (l AlertLog) Recent(n int) ([]Alert, error) {
+// History is every alert kept, oldest first, and how many lines could not be read: a damaged line
+// is skipped, and a surface that counts from the history can say so.
+func (l AlertLog) History() (alerts []Alert, skipped int, err error) {
 	b, err := os.ReadFile(l.path("log.jsonl"))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return nil, 0, nil
 		}
-		return nil, err
+		return nil, 0, err
 	}
-	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	var out []Alert
-	for _, ln := range lines {
+	for _, ln := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		if ln == "" {
 			continue
 		}
 		if a, ok := parseAlertLine(ln); ok {
-			out = append(out, a)
+			alerts = append(alerts, a)
+		} else {
+			skipped++
 		}
 	}
-	return out, nil
+	return alerts, skipped, nil
+}
+
+// Recent is the last n alerts, newest last.
+func (l AlertLog) Recent(n int) ([]Alert, error) {
+	out, _, err := l.History()
+	if len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out, err
 }
 
 // parseAlertLine reads one history line, including the shape an older binary wrote (last_heard
@@ -667,10 +674,11 @@ func (l AlertLog) Standing(now time.Time) ([]TroubleCall, error) {
 	if err != nil {
 		return nil, err
 	}
-	return l.standingFrom(hist, now)
+	return l.StandingFrom(hist, now)
 }
 
-func (l AlertLog) standingFrom(hist []Alert, now time.Time) ([]TroubleCall, error) {
+// StandingFrom is Standing over a history already read.
+func (l AlertLog) StandingFrom(hist []Alert, now time.Time) ([]TroubleCall, error) {
 	st, err := l.State()
 	if err != nil {
 		return nil, err
@@ -838,7 +846,7 @@ func (l AlertLog) Rate(now time.Time, window time.Duration) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return rateFrom(hist, now, window), nil
+	return RateOf(hist, now, window), nil
 }
 
 // The SIGN-OFF report: the shift in one line - calls raised and cleared, the loudest unit, each
@@ -848,6 +856,14 @@ type SignOffReport struct {
 	Loudest         string // the unit that raised the most calls
 	LoudestCount    int
 	DeadAir         map[string]time.Duration // node id -> minutes dark this shift
+	// Calls is the calls each unit raised, and Names what each was called when it raised them (a
+	// unit since removed still owns its calls).
+	Calls map[string]int
+	Names map[string]string
+	// Watched is how long each unit was judged, in any state, and Judged how long anybody was
+	// judging at all: dead air is only ever a share of these.
+	Watched map[string]time.Duration
+	Judged  time.Duration
 }
 
 // SignOff sums the window ending now.
@@ -860,47 +876,58 @@ func (l AlertLog) SignOff(now time.Time, window time.Duration) (SignOffReport, e
 }
 
 func (l AlertLog) signOffFrom(hist []Alert, now time.Time, window time.Duration) (SignOffReport, error) {
-	r := SignOffReport{DeadAir: map[string]time.Duration{}}
+	samples, err := l.States(now.Add(-window))
+	return SignOffOf(hist, samples, now, window), err
+}
+
+// SignOffOf is the sign-off as a pure sum: the history and the state log in, the figures out. Every
+// surface that counts a shift counts it here.
+func SignOffOf(hist []Alert, samples []StateSample, now time.Time, window time.Duration) SignOffReport {
+	r := SignOffReport{DeadAir: map[string]time.Duration{}, Calls: map[string]int{}, Names: map[string]string{},
+		Watched: map[string]time.Duration{}}
 	since := now.Add(-window)
-	byNode := map[string]int{}
-	names := map[string]string{}
 	for _, a := range hist {
 		if a.Test || a.At.Before(since) || a.At.After(now) {
 			continue
 		}
 		if a.Firing {
 			r.Raised++
-			byNode[a.NodeID]++
-			names[a.NodeID] = a.Node
+			r.Calls[a.NodeID]++
+			r.Names[a.NodeID] = a.Node
 		} else {
 			r.Cleared++
 		}
 	}
-	for id, n := range byNode {
-		if n > r.LoudestCount || (n == r.LoudestCount && names[id] < r.Loudest) {
-			r.Loudest, r.LoudestCount = names[id], n
+	for id, n := range r.Calls {
+		if n > r.LoudestCount || (n == r.LoudestCount && r.Names[id] < r.Loudest) {
+			r.Loudest, r.LoudestCount = r.Names[id], n
 		}
-	}
-	samples, err := l.States(since)
-	if err != nil {
-		return r, err
 	}
 	// Each sample stands for the minutes until the next one (a minute at most, so a gap in
 	// judging is not counted as dead air nobody saw).
 	for i, s := range samples {
-		span := time.Minute
-		if i+1 < len(samples) {
-			if d := time.Duration(samples[i+1].At-s.At) * time.Second; d < span {
-				span = d
-			}
+		if s.At < since.Unix() || s.At > now.Unix() {
+			continue
 		}
+		// The newest sample stands only for the time since it, so an hour judged every minute is
+		// an hour watched, never an hour and a minute.
+		next := now.Unix()
+		if i+1 < len(samples) {
+			next = samples[i+1].At
+		}
+		span := time.Minute
+		if d := time.Duration(next-s.At) * time.Second; d < span {
+			span = d
+		}
+		r.Judged += span
 		for id, st := range s.States {
+			r.Watched[id] += span
 			if st == StateDark {
 				r.DeadAir[id] += span
 			}
 		}
 	}
-	return r, nil
+	return r
 }
 
 // Report is Standing, Rate (ten minutes) and SignOff (eight hours) from ONE read of the history,
@@ -914,15 +941,16 @@ func (l AlertLog) Report(now time.Time) ([]TroubleCall, int, SignOffReport, erro
 }
 
 func (l AlertLog) reportFrom(hist []Alert, now time.Time) ([]TroubleCall, int, SignOffReport, error) {
-	calls, err := l.standingFrom(hist, now)
+	calls, err := l.StandingFrom(hist, now)
 	if err != nil {
 		return nil, 0, SignOffReport{}, err
 	}
 	so, err := l.signOffFrom(hist, now, 8*time.Hour)
-	return calls, rateFrom(hist, now, 10*time.Minute), so, err
+	return calls, RateOf(hist, now, 10*time.Minute), so, err
 }
 
-func rateFrom(hist []Alert, now time.Time, window time.Duration) int {
+// RateOf is how many calls were raised in the window ending now, from a history already read.
+func RateOf(hist []Alert, now time.Time, window time.Duration) int {
 	n := 0
 	for _, a := range hist {
 		if a.Firing && !a.Test && !a.At.Before(now.Add(-window)) && !a.At.After(now) {

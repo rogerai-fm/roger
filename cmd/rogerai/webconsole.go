@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
 	"rogerai.fm/roger/v7/internal/ownerjoin"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"rogerai.fm/roger/v7/internal/client"
 	"rogerai.fm/roger/v7/internal/edge"
+	"rogerai.fm/roger/v7/internal/keyfile"
 	"rogerai.fm/roger/v7/internal/node"
 	"rogerai.fm/roger/v7/internal/tui"
 	"rogerai.fm/roger/v7/internal/webui"
@@ -99,6 +103,10 @@ func writeLimit(limits *tui.LimitStore) func(string, webui.SpendLimit) {
 }
 
 func startWebConsole(cfg config, ctrl *node.Controller, port string, limits *tui.LimitStore, hooks *tui.Hooks) string {
+	setConsoleTheme(cfg.ConsoleTheme) // the page is served from memory, never from the config file
+	if currentEdgeBoardSize() == "" {
+		setEdgeBoardSize(cfg.EdgeBoardSize) // a console started without the terminal
+	}
 	s := webui.New(ctrl, webui.Options{
 		// THE SAME EDGE the TUI's [3] EDGE screen holds: one fleet, one candidate list, one
 		// adopt path, one session ledger. A console with its own would draw a second Edge.
@@ -116,6 +124,9 @@ func startWebConsole(cfg config, ctrl *node.Controller, port string, limits *tui
 			return c.WelcomeSeen && !c.WelcomeAgain
 		},
 		SaveWelcomeSeen: saveWelcomeSeen,
+		// Light or dark, kept here and not in the browser (features/console/theme.feature).
+		Theme:     currentConsoleTheme,
+		SaveTheme: saveConsoleTheme,
 		// THE SAME STORE the TUI edits, not a copy. The console's spend table and
 		// [4] CONFIG are two views of one setting; two stores would let them disagree
 		// about what the operator is willing to pay, and the loser is whichever wrote
@@ -203,19 +214,45 @@ func edgeHooksFor(cfg config, h *tui.Hooks) webui.EdgeHooks {
 		AgentActive: h.EdgeAgentActive, SetPrefer: h.EdgeSetPrefer,
 		SetAgentJob: h.EdgeSetAgentJob, ClearAgentJob: h.EdgeClearAgentJob,
 		Grants: h.EdgeGrants, IssueGrant: h.EdgeIssueGrant, RevokeGrant: h.EdgeRevokeGrant,
-		Alerts:   h.EdgeAlerts,
-		Roger:    h.EdgeRoger,
-		StandBy:  h.EdgeStandBy,
-		Floor:    edgeFloorHook(h),
-		Events:   edgeEventsHook(),
-		Intent:   edgeIntentHook(),
-		Adopting: h.EdgeAdopting, PersistentAgents: h.EdgePersistentAgents, AgentJobs: h.EdgeAgentJobs,
+		Alerts:  h.EdgeAlerts,
+		Roger:   h.EdgeRoger,
+		StandBy: h.EdgeStandBy,
+		Floor:   edgeFloorHook(h),
+		Report:  h.EdgeReport,
+		// One saved board size for the terminal and the console (console_board.feature, D2).
+		BoardSize:     currentEdgeBoardSize,
+		SaveBoardSize: saveEdgeBoardSize,
+		Events:        edgeEventsHook(),
+		Intent:        edgeIntentHook(),
+		Adopting:      h.EdgeAdopting, PersistentAgents: h.EdgePersistentAgents, AgentJobs: h.EdgeAgentJobs,
+		// The terminal's u, x, n and y, through the same hooks (console_parity.feature section 6).
+		ResumeAgent: h.EdgeResumeAgent, RemoveAgent: h.EdgeRemoveAgent,
+		RenameSelf: h.EdgeRenameSelf, SelfInstance: h.EdgeSelfInstance, UserKey: edgeConsoleUserKey,
 		AdoptCode: h.EdgeAdoptCode,
 		Join:      func(name, authority, code string) error { return edgeConsoleJoin(cfg, name, authority, code) },
 		Household: h.EdgeHousehold,
 		Sessions:  h.EdgeSessions, Status: h.EdgeStatus,
 		JoinPrompt: h.EdgeJoin,
 	}
+}
+
+// consoleUserKey is this user's public key once read (edgeConsoleUserKey).
+var consoleUserKey atomic.Value
+
+// edgeConsoleUserKey is this user's public key for the console's allow line (the terminal's y). It
+// is read with keyfile.Load, which reports a bad file instead of ending roger as the signing path
+// does, and kept once read: a missing or unreadable key draws no line.
+func edgeConsoleUserKey() string {
+	if k, _ := consoleUserKey.Load().(string); k != "" {
+		return k
+	}
+	priv, err := keyfile.Load(client.UserKeyPath())
+	if err != nil {
+		return ""
+	}
+	k := hex.EncodeToString(priv.Public().(ed25519.PublicKey))
+	consoleUserKey.Store(k)
+	return k
 }
 
 // edgeFloorHook adapts the TUI hook's four values to the console's one struct (nil when unwired).
@@ -260,7 +297,7 @@ func edgeIntentHook() func(time.Time) webui.EdgeFleetIntent {
 					Of: edgeExpectScopeWords(e.Scope, names), Differ: differ[string(e.What)+"|"+e.Words()]})
 			}
 			for _, d := range drift {
-				out.Drift = append(out.Drift, webui.EdgeDriftLine{Node: d.Node, Expected: d.Expected,
+				out.Drift = append(out.Drift, webui.EdgeDriftLine{NodeID: d.NodeID, Node: d.Node, Expected: d.Expected,
 					Found: d.Found, Unknown: d.State == edge.DriftUnknown, Dark: d.Dark})
 			}
 		}

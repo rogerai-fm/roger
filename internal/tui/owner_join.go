@@ -11,6 +11,7 @@ package tui
 // and a one-line notice everywhere else.
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +55,9 @@ type ownerJoin struct {
 	invite  *ownerjoin.Invite // the open invite panel, nil when closed
 	outcome string            // who joined with it, or that it ran out unused
 	next    int               // the Tower the next invite is for, when several are served
+	list    bool              // the Towers page is open on [3] EDGE (T)
+	listSel int               // the Tower row the page's cursor is on
+	listTop int               // the first Tower row the page draws
 	polling bool
 }
 
@@ -172,6 +176,17 @@ func (m model) onOwnerJoinKey(k tea.KeyMsg) (model, tea.Cmd, bool) {
 		}
 		return m, nil, true // the panel owns every key while it is open
 	}
+	if m.own.list && m.mode == modeEdge {
+		switch key {
+		case "esc", "q", "T":
+			m.own.list = false
+		case "up", "k":
+			m.ownerListMove(-1)
+		case "down", "j":
+			m.ownerListMove(+1)
+		}
+		return m, nil, true // the page owns every key while it is open
+	}
 	if m.mode == modeEdge && (key == "y" || key == "n") {
 		// A device the owner primed with a (NEARBY, §7) is answered by name, whatever else waits.
 		if cmd, ok := m.edgeNearbyDecide(key == "y"); ok {
@@ -186,15 +201,20 @@ func (m model) onOwnerJoinKey(k tea.KeyMsg) (model, tea.Cmd, bool) {
 		}
 		return m, func() tea.Msg { return ownerDecidedMsg{req: r, approve: approve, err: h.Decide(r.Dir, r.ID, approve)} }, true
 	}
-	// The invite key on [3] EDGE. "i" and "+" are already bound there (open a node, add one), so
-	// the invite is the capital I.
-	if key == "I" && m.mode == modeEdge && len(m.own.towers) > 0 && m.hooks.Owner.Invite != nil {
-		t := m.own.towers[m.own.next%len(m.own.towers)]
-		m.own.next++
-		h := m.hooks.Owner
-		return m, func() tea.Msg { inv, err := h.Invite(t); return ownerInviteMsg{inv: inv, err: err} }, true
-	}
 	return m, nil, false
+}
+
+// ownerInviteKey is the invite key on [3] EDGE: "i" and "+" are bound there (open a node, add
+// one), so the invite is the capital I. onEdgeKey asks after its prompts, so an I typed into a
+// name is a letter.
+func (m *model) ownerInviteKey(key string) (tea.Cmd, bool) {
+	if key != "I" || m.hooks.Owner == nil || len(m.own.towers) == 0 || m.hooks.Owner.Invite == nil {
+		return nil, false
+	}
+	t := m.own.towers[m.own.next%len(m.own.towers)]
+	m.own.next++
+	h := m.hooks.Owner
+	return func() tea.Msg { inv, err := h.Invite(t); return ownerInviteMsg{inv: inv, err: err} }, true
 }
 
 // ownerJoinBanner is what the owner's view adds under the header: the request card on [3] EDGE
@@ -234,24 +254,90 @@ func (m model) ownerEdgeView(w int) string {
 		b.WriteString(qr.ForTerminal(inv.Line, w, edgeSetupPlain()))
 		return b.String()
 	}
-	if len(m.own.towers) == 0 && len(m.own.pinned) == 0 {
-		return ""
+	if m.own.list || (len(m.own.towers) == 0 && len(m.own.pinned) == 0) {
+		return "" // the Towers page is [3] EDGE's body while it is open
 	}
 	var lines []string
-	if len(m.own.towers) > 0 {
+	switch n := len(m.own.towers); {
+	case n > ownerTowersShown:
+		lines = append(lines, stKey.Render("YOUR TOWERS")+"  "+stDim.Render(strconv.Itoa(n)+" Towers · T lists them · I invites a device"))
+	case n > 0:
 		lines = append(lines, stKey.Render("YOUR TOWERS"))
 		for _, t := range m.own.towers {
 			lines = append(lines, "  "+ownerjoin.TowerLine(t))
 		}
 		lines = append(lines, "  "+stDim.Render("I invites a device"))
 	}
-	if len(m.own.pinned) > 0 {
+	switch n := len(m.own.pinned); {
+	case n > ownerTowersShown:
+		lines = append(lines, stKey.Render("TOWERS YOU JOINED")+"  "+stDim.Render(strconv.Itoa(n)+" Towers · T lists them"))
+	case n > 0:
 		lines = append(lines, stKey.Render("TOWERS YOU JOINED"))
 		for _, p := range m.own.pinned {
 			lines = append(lines, "  "+ownerjoin.PinnedLine(p))
 		}
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// ownerTowersShown is how many Towers a block lists on [3] EDGE before it folds to a count: the
+// block is chrome above the Edge, and every row it takes is a row the Edge loses
+// (features/edge/frame_fits.feature).
+const ownerTowersShown = 3
+
+// ownerTowerRows is every Tower as the Towers page lists it: this user's, then the joined ones.
+func (m model) ownerTowerRows() []string {
+	rows := make([]string, 0, len(m.own.towers)+len(m.own.pinned))
+	for _, t := range m.own.towers {
+		rows = append(rows, ownerjoin.TowerLine(t))
+	}
+	for _, p := range m.own.pinned {
+		rows = append(rows, ownerjoin.PinnedLine(p))
+	}
+	return rows
+}
+
+// ownerListRoom is how many Tower rows the page draws in a body of h rows (0: all of them).
+func ownerListRoom(h, total int) int {
+	if h <= 0 || total+2 <= h {
+		return total
+	}
+	return max(1, h-3) // the heading, the "showing" row and the keys
+}
+
+// ownerListMove moves the Towers page's cursor, and the window with it.
+func (m *model) ownerListMove(delta int) {
+	total := len(m.ownerTowerRows())
+	m.own.listSel = max(0, min(m.own.listSel+delta, total-1))
+	room := ownerListRoom(m.edgeBodyRows(), total)
+	m.own.listTop = max(m.own.listSel-room+1, min(m.own.listTop, m.own.listSel))
+}
+
+// ownerListLines is the Towers page: every Tower, windowed to the h rows the body has.
+func (m model) ownerListLines(w, h int) []string {
+	rows := m.ownerTowerRows()
+	room := min(ownerListRoom(h, len(rows)), len(rows)) // the Towers can go while the page is open
+	top := max(0, min(m.own.listTop, len(rows)-room))
+	head := stKey.Render("TOWERS") + "  " + stDim.Render(plural(len(m.own.towers), "yours")+" · "+strconv.Itoa(len(m.own.pinned))+" joined")
+	lines := []string{"  " + head}
+	for i := top; i < top+room; i++ {
+		mark := "  "
+		if i == m.own.listSel {
+			mark = stLive.Render("> ")
+		}
+		lines = append(lines, "  "+mark+rows[i])
+	}
+	if room < len(rows) {
+		lines = append(lines, "  "+stDim.Render("showing "+strconv.Itoa(top+1)+"-"+strconv.Itoa(top+room)+" of "+strconv.Itoa(len(rows))+" Towers · ↑↓ moves through them"))
+	}
+	lines = append(lines, "  "+stDim.Render("esc back to your Edge"))
+	for i, ln := range lines {
+		lines[i] = truncVisible(ln, w)
+	}
+	if h > 0 && len(lines) > h {
+		lines = lines[:h] // a body shorter than the page's own rows keeps the heading and the Towers
+	}
+	return lines
 }
 
 // splitRunes cuts s into rows of at most n runes.

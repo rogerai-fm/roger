@@ -47,6 +47,8 @@
         <button class="tab" data-tab="settings" role="tab" aria-selected="false">SETTINGS</button>
       </nav>
       <div class="topbar-right">
+        <!-- light or dark (console-theme.js); the choice is saved in roger's config -->
+        <button class="theme-btn mono" id="theme-btn" type="button"></button>
         <span class="conn" id="conn-status" title="live link">
           <span class="conn-dot" id="conn-dot"></span><span id="conn-text">connecting</span>
         </span>
@@ -332,6 +334,7 @@
           <div class="panel-head-row">
             <h2>EDGE <span class="mono edge-mode" id="edge-mode"></span> <span class="mono muted edge-headline" id="edge-headline"></span></h2>
             <div class="panel-head-actions">
+              <button class="btn" id="edge-fold-all" type="button" hidden></button>
               <button class="btn" id="btn-edge-refresh">re-read</button>
             </div>
           </div>
@@ -357,6 +360,14 @@
         <!-- A machine in no Edge: the simple empty state (console-edge-empty.js), the same words as the TUI's [3]. -->
         <div class="edgeempty" id="edge-empty-simple" hidden></div>
         <!-- The devices pinging nearby, not on the Edge: Invite and Approve (console-edge-nearby.js, §7). -->
+        <!-- THE SCENE: every device as its sprite, the same as the terminal's [3] EDGE (console-edge-scene.js). -->
+        <div class="edgescene" id="edge-scene" hidden></div>
+        <!-- THE BOARD: a large Edge as the terminal's [3] EDGE draws it (console-edge-board.js). -->
+        <div class="edgeboard" id="edge-board" hidden></div>
+        <!-- THE REPORT: alert health, what changed, top offenders, model coverage (console-edge-report.js). -->
+        <div class="edgereport" id="edge-report" hidden></div>
+        <!-- Agents kept on this Edge whose roger is not running (console-edge-inspect.js). -->
+        <div class="edge-offline mono small" id="edge-offline" hidden></div>
         <div class="edgenearby" id="edge-nearby" hidden></div>
         <div class="edge-empty" id="edge-empty" hidden>
           <p><b class="mono" id="edge-self-name">this machine</b> is the only node on the Edge.
@@ -392,12 +403,15 @@
           <div class="card edge-detail" id="edge-detail" hidden></div>
         </div>
 
-        <h3 class="sub-head">Candidates</h3>
+        <h3 class="sub-head" data-fold="candidates">Candidates</h3>
+        <div class="fold-body" id="fold-candidates">
         <p class="muted small">Seen on this network, not on your Edge. Nothing about a candidate is verified until you adopt it.</p>
         <div class="edge-cands" id="edge-candidates"><span class="muted small">none seen on this network</span></div>
         <div class="edge-adopting" id="edge-adopting" hidden></div>
+        </div>
 
-        <h3 class="sub-head">Sessions</h3>
+        <h3 class="sub-head" data-fold="sessions">Sessions</h3>
+        <div class="fold-body" id="fold-sessions">
         <p class="muted small">The traffic this Edge really carried, from the relay's receipts. Sessions fade after 90 seconds.</p>
         <div class="table-wrap">
           <table class="data-table sess-table">
@@ -409,13 +423,17 @@
             </tbody>
           </table>
         </div>
+        </div>
 
         <div class="edge-floor-wrap" id="edge-floor-wrap" hidden>
-          <h3 class="sub-head">Andon</h3>
+          <h3 class="sub-head" data-fold="andon">Andon</h3>
+          <div class="fold-body" id="fold-andon">
           <p class="muted small">The rack in two seconds: one tile per unit, one word, one colour, its airtime over the last hour and its log strip.</p>
           <div id="edge-andon" class="edge-andon"></div>
           <p id="edge-andon-foot" class="mono small muted"></p>
-          <h3 class="sub-head">Trouble</h3>
+          </div>
+          <h3 class="sub-head" data-fold="trouble">Trouble</h3>
+          <div class="fold-body" id="fold-trouble">
           <p id="edge-trouble-head" class="muted small">Standing calls, priority first, oldest first. Roger acknowledges; stand by quiets a call for an hour.</p>
           <div class="table-wrap">
             <table class="data-table">
@@ -428,8 +446,10 @@
             </table>
           </div>
           <p id="edge-signoff" class="mono small muted"></p>
+          </div>
 
-          <h3 class="sub-head">Events</h3>
+          <h3 class="sub-head" data-fold="events">Events</h3>
+          <div class="fold-body" id="fold-events">
           <p class="muted small">What happened on this Edge, newest first: the units' own records and the alert crossings, in one list. A run of the same thing reads once, with a count.</p>
           <div class="table-wrap">
             <table class="data-table">
@@ -441,8 +461,10 @@
               </tbody>
             </table>
           </div>
+          </div>
 
-          <h3 class="sub-head">Expected</h3>
+          <h3 class="sub-head" data-fold="expected">Expected</h3>
+          <div class="fold-body" id="fold-expected">
           <p class="muted small">What this Edge should look like, and how many units differ from each. The most specific scope wins: a node's own, then a tag it carries, then the fleet.</p>
           <div class="table-wrap">
             <table class="data-table">
@@ -464,8 +486,10 @@
               </tbody>
             </table>
           </div>
+          </div>
 
-          <h3 class="sub-head">Standing</h3>
+          <h3 class="sub-head" data-fold="standing">Standing</h3>
+          <div class="fold-body" id="fold-standing">
           <p class="muted small">Actions left standing on this machine, run on its own pass through the same gate a typed maintain goes through. A run that could not be made is recorded and waited out.</p>
           <div class="table-wrap">
             <table class="data-table">
@@ -477,10 +501,12 @@
               </tbody>
             </table>
           </div>
+          </div>
         </div>
 
         <div class="edge-rules-wrap" id="edge-rules-wrap" hidden>
-          <h3 class="sub-head">Alarms</h3>
+          <h3 class="sub-head" data-fold="alarms">Alarms</h3>
+          <div class="fold-body" id="fold-alarms">
           <p class="muted small">What raises an alarm on this Edge. The most specific scope wins: a node's own rule, then the tightest rule on a tag it carries, then the fleet. A rule takes effect on the next health read.</p>
           <div id="edge-rule-form" class="edge-rule-form"></div>
           <div class="table-wrap">
@@ -493,10 +519,12 @@
               </tbody>
             </table>
           </div>
+          </div>
         </div>
 
         <div class="edge-sinks-wrap" id="edge-sinks-wrap" hidden>
-          <h3 class="sub-head">Where alerts go</h3>
+          <h3 class="sub-head" data-fold="alert-sinks">Where alerts go</h3>
+          <div class="fold-body" id="fold-alert-sinks">
           <p class="muted small">Nothing leaves this machine until you say where. With no destination an alarm still shows on every fleet surface and in the log, it simply travels nowhere. A webhook URL is a credential: it is stored here and never shown again, not even to you.</p>
           <div id="edge-sink-form" class="edge-rule-form"></div>
           <div class="table-wrap">
@@ -509,10 +537,12 @@
               </tbody>
             </table>
           </div>
+          </div>
         </div>
 
         <div class="edge-grants-wrap" id="edge-grants-wrap" hidden>
-          <h3 class="sub-head">Grants</h3>
+          <h3 class="sub-head" data-fold="grants">Grants</h3>
+          <div class="fold-body" id="fold-grants">
           <p class="muted small">Authority-signed permissions: who may act on which node, and for how long. A member verifies a grant with your Edge's public root alone - no broker.</p>
           <div id="edge-grant-form" class="edge-grant-form"></div>
           <div class="table-wrap">
@@ -524,6 +554,7 @@
                 <tr class="empty-row"><td colspan="7">No grants issued yet.</td></tr>
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       </section>
@@ -735,10 +766,17 @@
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="/assets/console-welcome.js" defer></script>
+  <script src="/assets/console-theme.js" defer></script>
+  <script src="/assets/console-fold.js" defer></script>
   <script src="/assets/console-channel.js" defer></script>
   <script src="/assets/console-keys.js" defer></script>
   <script src="/assets/console-edge-empty.js" defer></script>
   <script src="/assets/console-edge-nearby.js" defer></script>
+  <script src="/assets/console-edge-scene.js" defer></script>
+  <script src="/assets/console-edge-board.js" defer></script>
+  <script src="/assets/console-edge-inspect.js" defer></script>
+  <script src="/assets/console-edge-self.js" defer></script>
+  <script src="/assets/console-edge-report.js" defer></script>
   <script src="/assets/console-lan.js" defer></script>
   <script src="/assets/console-towers.js" defer></script>
   <script src="/assets/console-details.js" defer></script>

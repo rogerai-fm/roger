@@ -19,6 +19,7 @@ import (
 	"rogerai.fm/roger/v7/internal/ownerjoin"
 	"strings"
 	"sync"
+	"time"
 
 	"rogerai.fm/roger/v7/internal/client"
 	"rogerai.fm/roger/v7/internal/netbind"
@@ -64,6 +65,11 @@ type Options struct {
 	// front-end counts for both. Nil = the console shows no card.
 	WelcomeSeen     func() bool
 	SaveWelcomeSeen func() error
+	// Theme / SaveTheme are the console's light or dark, kept in roger's config
+	// (features/console/theme.feature). Theme is "light", "dark" or "" for the system's;
+	// SaveTheme takes "auto", "light" or "dark".
+	Theme     func() string
+	SaveTheme func(theme string) error
 }
 
 // Server is the node console HTTP server. It is safe for concurrent requests: all live
@@ -76,6 +82,10 @@ type Server struct {
 
 	// joinPrompt is the empty state's ask by address in flight, if any (edge_joinprompt.go).
 	joinPrompt edgeJoinPromptRun
+
+	// resumed is when each agent was last resumed from the console (edge_parity.go resuming).
+	resumeMu sync.Mutex
+	resumed  map[string]time.Time
 
 	loginMu     sync.Mutex
 	loginDevice *client.Device // the in-flight device-flow login between begin and poll
@@ -109,12 +119,15 @@ func (s *Server) routes() {
 	files := http.FileServer(http.FS(sub))
 	// The shell at / and its assets are static and carry no node data, so they load
 	// without a token; everything under /api does require it (see auth()).
+	shell := s.handleShell(sub)
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			r.URL.Path = "/console.html"
+		if r.URL.Path == "/" || r.URL.Path == "/console.html" {
+			shell(w, r)
+			return
 		}
 		files.ServeHTTP(w, r)
 	})
+	s.mux.HandleFunc("/api/theme", s.action(s.handleTheme))
 	s.mux.Handle("/assets/", http.StripPrefix("/assets/", files))
 	s.mux.HandleFunc("/api/state", s.auth(s.handleState))
 	s.mux.HandleFunc("/api/welcome", s.auth(s.handleWelcome))
@@ -175,6 +188,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/towers/invite/outcome", s.auth(s.handleTowerInviteOutcome))
 	s.mux.HandleFunc("/api/towers/decide", s.action(s.handleTowerDecide))
 	s.mux.HandleFunc("/api/edge", s.auth(s.handleEdge))
+	s.mux.HandleFunc("/api/edge/report", s.auth(s.handleEdgeReport))
+	s.mux.HandleFunc("/api/edge/board", s.auth(s.handleEdgeBoard))
+	s.mux.HandleFunc("/api/edge/board/size", s.action(s.handleEdgeBoardSize))
 	s.mux.HandleFunc("/api/edge/adopt", s.action(s.handleEdgeAdopt))
 	s.mux.HandleFunc("/api/edge/nearby/invite", s.action(s.handleEdgeNearbyInvite))
 	s.mux.HandleFunc("/api/edge/nearby/approve", s.action(s.handleEdgeNearbyApprove))
@@ -185,6 +201,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/edge/forget", s.action(s.handleEdgeForget))
 	s.mux.HandleFunc("/api/edge/agent", s.action(s.handleEdgeAgent))
 	s.mux.HandleFunc("/api/edge/agent/add", s.action(s.handleEdgeAddAgent))
+	s.mux.HandleFunc("/api/edge/agent/resume", s.action(s.handleEdgeAgentKept(true, func(h EdgeHooks) func(string) error { return h.ResumeAgent })))
+	s.mux.HandleFunc("/api/edge/agent/remove", s.action(s.handleEdgeAgentKept(false, func(h EdgeHooks) func(string) error { return h.RemoveAgent })))
+	s.mux.HandleFunc("/api/edge/self/name", s.action(s.handleEdgeSelfName))
 	s.mux.HandleFunc("/api/edge/prefer", s.action(s.handleEdgePrefer))
 	s.mux.HandleFunc("/api/edge/job", s.action(s.handleEdgeJob))
 	s.mux.HandleFunc("/api/edge/job/clear", s.action(s.handleEdgeJobClear))

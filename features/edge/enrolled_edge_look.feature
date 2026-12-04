@@ -1,4 +1,4 @@
-# STATUS: APPROVED 2026-10-13 (founder, D1-D6 as recommended)
+# STATUS: APPROVED 2026-10-13 (founder, D1-D6 as recommended); the 2026-11-20 notes below APPROVED 2026-11-24 ("4. ok")
 #
 # THE ENROLLED [3] EDGE IN THE HEALTH/FLEET LOOK: the follow-up slice ruled on 2026-10-11 (R1 in
 # features/edge/empty_edge_simple.feature): the welcome card and the empty [3] EDGE wear the look
@@ -204,8 +204,9 @@ Feature: The enrolled [3] EDGE is drawn in the Health/Fleet look, and nothing it
     # DECISION D2
     And the sentence "the authority controls your machines, agents & devices" is not drawn
 
+  # 2026-11-20: opened at 80x40, not in the windowshade, which no longer draws the map (board.feature D3).
   Scenario: a tally clause that does not fit is left out whole
-    When the owner opens [3] EDGE at 80x24 in the windowshade
+    When the owner opens [3] EDGE at 80x40
     Then the map heading reads "YOUR EDGE NETWORK  1 unit on your Edge"
     And no clause is cut in half
 
@@ -370,17 +371,15 @@ Feature: The enrolled [3] EDGE is drawn in the Health/Fleet look, and nothing it
   # 4. The windowshade
   # =====================================================================================
 
-  Scenario: in the windowshade the brand band folds into the title row
+  # 2026-11-20 (features/edge/board.feature D3, approved by the founder): m on [3] EDGE is numbers
+  # only. The two scenarios that kept the title row and the tree under the one-row header are
+  # replaced by this one; the mini view's own rules are board.feature section 11.
+  Scenario: in the windowshade [3] EDGE is numbers only
     Given the compact windowshade mode is on
     When the owner opens [3] EDGE at 80x24
     Then the compact header names [3] EDGE
-    And the first body row reads "YOUR EDGE · LOCAL ROOT · shed · prefers local" followed by the "● ON AIR" lamp
     And no separate "▟•▙ ROGER · EDGE" row is drawn
-
-  Scenario: the windowshade keeps the tree at 80x24
-    Given the compact windowshade mode is on
-    When the owner opens [3] EDGE at 80x24
-    Then the map is drawn as the tree
+    And no unit card or row is drawn
     And no line exceeds 80 columns
 
   Scenario: m toggles the windowshade without moving the selection
@@ -528,13 +527,14 @@ Feature: The enrolled [3] EDGE is drawn in the Health/Fleet look, and nothing it
     Then the "gentle-ibex-14" row reads "last seen" and "it must come back on the network to use it"
     And every row outside NEARBY is the same as before the clock moved
 
-  # 2026-10-14 founder ruling (R3): an Edge of more than 24 units is the rail list in the new look,
-  # fitted to the pane like every other [3] frame, never the old graph.
-  Scenario Outline: a large Edge is the rail list in the new look
+  # 2026-10-14 founder ruling (R3): an Edge of more than 24 units is fitted to the pane like every
+  # other [3] frame, never the old graph. 2026-11-20 (features/edge/board.feature D1, approved by
+  # the founder): it is drawn as the board, not the rail list; the board's own rules are there.
+  Scenario Outline: a large Edge is the board, fitted to the pane
     Given the Edge holds 26 members
     When the owner opens [3] EDGE at 100x30 <shade>
     Then the frame is exactly 30 rows, with the tabs first and the status line last
-    And the units are rail rows, the list says how many of how many it shows, and the selection is on screen
+    And the selection is on screen, or the windowshade is drawn
     And no "›" mark, no "CANDIDATES", no "a adopts it" and no graph spine is drawn
     And the frame matches its committed golden file <golden>
 
