@@ -1,8 +1,8 @@
  100.0%  rogerai.fm/roger/v7/cmd/roger-tower
  100.0%  rogerai.fm/roger/v7/cmd/roger-tower-local
-  91.4%  rogerai.fm/roger/v7/cmd/rogerai
+  91.5%  rogerai.fm/roger/v7/cmd/rogerai
  100.0%  rogerai.fm/roger/v7/internal/about
-  92.7%  rogerai.fm/roger/v7/internal/agent
+  92.4%  rogerai.fm/roger/v7/internal/agent
   90.3%  rogerai.fm/roger/v7/internal/audio
   94.2%  rogerai.fm/roger/v7/internal/bddrun
   96.7%  rogerai.fm/roger/v7/internal/brief
@@ -27,7 +27,7 @@
   91.7%  rogerai.fm/roger/v7/internal/filelock
   93.8%  rogerai.fm/roger/v7/internal/fleetview
  100.0%  rogerai.fm/roger/v7/internal/glyphs
-  91.7%  rogerai.fm/roger/v7/internal/harness
+  91.6%  rogerai.fm/roger/v7/internal/harness
   96.0%  rogerai.fm/roger/v7/internal/hfhub
   96.6%  rogerai.fm/roger/v7/internal/joincode
   96.2%  rogerai.fm/roger/v7/internal/joininvite
@@ -39,7 +39,7 @@
   91.1%  rogerai.fm/roger/v7/internal/localplane/serve
  100.0%  rogerai.fm/roger/v7/internal/look
   95.7%  rogerai.fm/roger/v7/internal/netbind
-  97.1%  rogerai.fm/roger/v7/internal/netpriv
+  96.4%  rogerai.fm/roger/v7/internal/netpriv
   94.5%  rogerai.fm/roger/v7/internal/node
   92.5%  rogerai.fm/roger/v7/internal/onair
   90.3%  rogerai.fm/roger/v7/internal/operator
@@ -47,8 +47,8 @@
   97.5%  rogerai.fm/roger/v7/internal/pgmigrate
   90.8%  rogerai.fm/roger/v7/internal/pgtest
  100.0%  rogerai.fm/roger/v7/internal/pricetier
-  95.1%  rogerai.fm/roger/v7/internal/protocol
-  96.4%  rogerai.fm/roger/v7/internal/provision
+  95.7%  rogerai.fm/roger/v7/internal/protocol
+  97.0%  rogerai.fm/roger/v7/internal/provision
   99.3%  rogerai.fm/roger/v7/internal/qr
   99.4%  rogerai.fm/roger/v7/internal/routingrules
   90.0%  rogerai.fm/roger/v7/internal/runtime
@@ -56,7 +56,7 @@
  100.0%  rogerai.fm/roger/v7/internal/servedfile
   90.6%  rogerai.fm/roger/v7/internal/session
   92.1%  rogerai.fm/roger/v7/internal/station
-  91.5%  rogerai.fm/roger/v7/internal/store
+  91.1%  rogerai.fm/roger/v7/internal/store
  100.0%  rogerai.fm/roger/v7/internal/structural
   90.6%  rogerai.fm/roger/v7/internal/tower
   93.4%  rogerai.fm/roger/v7/internal/toweradmin
