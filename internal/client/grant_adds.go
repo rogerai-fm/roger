@@ -248,6 +248,60 @@ func GrantAddedOnlyByMe(broker, ref string) bool {
 type RepriceOpts struct {
 	PriceIn, PriceOut *float64
 	Nodes, Models     *[]string
+	// PricePerMP and PricePerSecond are the grant's own media prices, per megapixel and per
+	// second (founder ruling 2026-12-11). nil keeps the grant's own.
+	PricePerMP, PricePerSecond *float64
+}
+
+// hasPrice reports whether the options state any price, chat or media.
+func (o RepriceOpts) hasPrice() bool {
+	return o.PriceIn != nil || o.PriceOut != nil || o.PricePerMP != nil || o.PricePerSecond != nil
+}
+
+// RepricePlan is what a reprice would do to a grant this account made: its id and name, the
+// chat price after it, and whether it only lowers prices (a cut keeps the same secret, so it
+// is an edit, never a reprice).
+type RepricePlan struct {
+	ID, Name          string
+	PriceIn, PriceOut float64
+	Cut               bool
+}
+
+// GrantRepricePlan reads the grant and works out what the options would change.
+func GrantRepricePlan(broker, ref string, o RepriceOpts) (RepricePlan, error) {
+	g, err := ownGrantRef(broker, ref)
+	if err != nil {
+		return RepricePlan{}, err
+	}
+	return repricePlanOf(g, o), nil
+}
+
+func repricePlanOf(g grantJSON, o RepriceOpts) RepricePlan {
+	p := RepricePlan{ID: g.ID, Name: g.Name, PriceIn: g.PriceIn, PriceOut: g.PriceOut}
+	if o.PriceIn != nil {
+		p.PriceIn = *o.PriceIn
+	}
+	if o.PriceOut != nil {
+		p.PriceOut = *o.PriceOut
+	}
+	lower, higher := false, false
+	cmp := func(cur, next float64) {
+		lower = lower || next < cur
+		higher = higher || next > cur
+	}
+	cmp(g.PriceIn, p.PriceIn)
+	cmp(g.PriceOut, p.PriceOut)
+	for _, m := range []struct{ cur, next *float64 }{{g.PricePerMP, o.PricePerMP}, {g.PricePerSecond, o.PricePerSecond}} {
+		switch {
+		case m.next == nil:
+		case m.cur == nil:
+			higher = true // a new media modality reaches further: a reprice
+		default:
+			cmp(*m.cur, *m.next)
+		}
+	}
+	p.Cut = o.Nodes == nil && o.Models == nil && lower && !higher
+	return p
 }
 
 // RepriceResult is what a reprice did: the new secret (shown once), and how many accounts had
@@ -297,7 +351,7 @@ func ownGrantRef(broker, ref string) (grantJSON, error) {
 // GrantReprice gives a grant this account made a new price, and a new secret that ends the old
 // one. It does not ask: the surface asks first (ruling S5).
 func GrantReprice(broker, ref string, o RepriceOpts) (RepriceResult, error) {
-	if o.PriceIn == nil && o.PriceOut == nil {
+	if !o.hasPrice() {
 		return RepriceResult{}, errors.New(MsgRepriceNoPrice)
 	}
 	if !signedIn() {
@@ -307,20 +361,21 @@ func GrantReprice(broker, ref string, o RepriceOpts) (RepriceResult, error) {
 	if err != nil {
 		return RepriceResult{}, err
 	}
-	// A price not stated keeps its current value: the broker reads a missing price as 0.
-	in, out := g.PriceIn, g.PriceOut
-	if o.PriceIn != nil {
-		in = *o.PriceIn
-	}
-	if o.PriceOut != nil {
-		out = *o.PriceOut
-	}
-	// A cut with no new scope keeps the secret, so it is an edit, never a reprice that would
-	// drop everyone who added the grant (priced_grants.feature P5).
-	if o.Nodes == nil && o.Models == nil && in <= g.PriceIn && out <= g.PriceOut && (in < g.PriceIn || out < g.PriceOut) {
+	// A chat price not stated keeps its current value: the broker reads a missing one as 0. A
+	// cut with no new scope keeps the secret, so it is an edit, never a reprice that would drop
+	// everyone who added the grant (priced_grants.feature P5).
+	plan := repricePlanOf(g, o)
+	if plan.Cut {
 		return RepriceResult{}, ErrGrantCut
 	}
-	body := map[string]any{"price_in": in, "price_out": out}
+	body := map[string]any{"price_in": plan.PriceIn, "price_out": plan.PriceOut}
+	// A media price not stated is not sent, so the broker keeps it (M10).
+	if o.PricePerMP != nil {
+		body["price_per_mp"] = *o.PricePerMP
+	}
+	if o.PricePerSecond != nil {
+		body["price_per_second"] = *o.PricePerSecond
+	}
 	if o.Nodes != nil {
 		body["nodes"] = *o.Nodes
 	}
@@ -370,6 +425,12 @@ func GrantSet(broker, ref string, o RepriceOpts) (GrantEdited, error) {
 	}
 	if o.Models != nil {
 		body["models"] = *o.Models
+	}
+	if o.PricePerMP != nil {
+		body["price_per_mp"] = *o.PricePerMP
+	}
+	if o.PricePerSecond != nil {
+		body["price_per_second"] = *o.PricePerSecond
 	}
 	if len(body) == 0 {
 		return GrantEdited{}, errors.New(MsgNothingToChange)

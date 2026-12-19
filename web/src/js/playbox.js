@@ -130,6 +130,11 @@
   // A search station rides the same feeds tagged modality "search". It is priced per query
   // and answers on /v1/search, so it is never a model on this page.
   function isSearch(o) { return !!o && o.modality === "search"; }
+  // SB10 (2026-12-13): a model on this page is chat (or the older "text", or no modality from
+  // an older broker); voice keeps its own roles. Image and video offers are priced per image
+  // and per second, never per token, so they are never listed here: an allow-list, like the
+  // broker's chat routing, so a kind this page does not know is left out too.
+  function isListable(o) { var m = o && o.modality ? String(o.modality).toLowerCase() : ""; return m === "" || m === "chat" || m === "text" || m === "tts" || m === "stt"; }
   // A model's interaction from all its stations, the broker's fold: online stations vote, the
   // majority wins and a tie is chat; when no online station says anything, every station votes.
   function foldInteraction(list) {
@@ -150,7 +155,7 @@
   function oneJobModels(offers) {
     var by = {}, out = {};
     offers.forEach(function (o) {
-      if (o && o.model) (by[o.model] || (by[o.model] = [])).push(o);
+      if (o && o.model && isListable(o)) (by[o.model] || (by[o.model] = [])).push(o);
     });
     Object.keys(by).forEach(function (m) {
       if (foldInteraction(by[m]) === "single_turn") out[m] = true;
@@ -162,7 +167,7 @@
     var by = {};
     var oneJob = oneJobModels(offers);
     offers.forEach(function (o) {
-      if (!o || !o.model || isSearch(o) || oneJob[o.model]) return;
+      if (!o || !o.model || isSearch(o) || !isListable(o) || oneJob[o.model]) return;
       var b = by[o.model] || (by[o.model] = {
         model: o.model, count: 0, free: false, tier: 99, signal: 0, tps: 0, caps: {}, stations: [],
         online: false

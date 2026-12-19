@@ -33,26 +33,33 @@ type GrantCreateOpts struct {
 	MonthlyCap int64
 	ExpiresAt  int64
 	Self       bool
+	// PricePerMP and PricePerSecond are the grant's own media prices, credits per megapixel and
+	// per second (M10); nil = the grant does not cover that modality.
+	PricePerMP     *float64
+	PricePerSecond *float64
 }
 
 // grantJSON is the broker's secret-free grant view.
 type grantJSON struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Nodes      []string `json:"nodes"`
-	Models     []string `json:"models"`
-	Free       bool     `json:"free"`
-	Self       bool     `json:"self"`
-	Price      string   `json:"price"`
-	PriceIn    float64  `json:"price_in"`
-	PriceOut   float64  `json:"price_out"`
-	AddedBy    int      `json:"added_by"` // how many accounts added it, never who
-	RPM        float64  `json:"rpm"`
-	DailyCap   int64    `json:"daily_cap"`
-	MonthlyCap int64    `json:"monthly_cap"`
-	ExpiresAt  int64    `json:"expires_at"`
-	Status     string   `json:"status"`
-	Usage      struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Nodes    []string `json:"nodes"`
+	Models   []string `json:"models"`
+	Free     bool     `json:"free"`
+	Self     bool     `json:"self"`
+	Price    string   `json:"price"`
+	PriceIn  float64  `json:"price_in"`
+	PriceOut float64  `json:"price_out"`
+	// The grant's own media prices, per megapixel and per second; nil when it has none.
+	PricePerMP     *float64 `json:"price_per_mp"`
+	PricePerSecond *float64 `json:"price_per_second"`
+	AddedBy        int      `json:"added_by"` // how many accounts added it, never who
+	RPM            float64  `json:"rpm"`
+	DailyCap       int64    `json:"daily_cap"`
+	MonthlyCap     int64    `json:"monthly_cap"`
+	ExpiresAt      int64    `json:"expires_at"`
+	Status         string   `json:"status"`
+	Usage          struct {
 		DayTokens   int64 `json:"day_tokens"`
 		MonthTokens int64 `json:"month_tokens"`
 	} `json:"usage"`
@@ -86,17 +93,25 @@ func grantMint(broker string, payload map[string]any) (grantJSON, string, error)
 // GrantCreate mints a grant and prints the secret once + ready-to-paste env lines.
 func GrantCreate(broker string, o GrantCreateOpts) error {
 	free := o.Free
-	if !o.FreeSet && (o.PriceIn > 0 || o.PriceOut > 0) {
+	mediaPriced := o.PricePerMP != nil && *o.PricePerMP > 0 || o.PricePerSecond != nil && *o.PricePerSecond > 0
+	if !o.FreeSet && (o.PriceIn > 0 || o.PriceOut > 0 || mediaPriced) {
 		free = false
 	}
-	g, secret, err := grantMint(broker, map[string]any{
+	body := map[string]any{
 		"name": o.Name, "free": free,
 		"price_in": o.PriceIn, "price_out": o.PriceOut,
 		"models": o.Models, "nodes": o.Nodes,
 		"rpm": o.RPM, "burst": o.Burst,
 		"daily_cap": o.DailyCap, "monthly_cap": o.MonthlyCap,
 		"expires_at": o.ExpiresAt, "self": o.Self,
-	})
+	}
+	if o.PricePerMP != nil {
+		body["price_per_mp"] = *o.PricePerMP
+	}
+	if o.PricePerSecond != nil {
+		body["price_per_second"] = *o.PricePerSecond
+	}
+	g, secret, err := grantMint(broker, body)
 	if err != nil {
 		return err
 	}
@@ -220,6 +235,12 @@ func GrantShow(broker, name string) error {
 	fmt.Printf("grant %q  [%s]\n", g.Name, g.Status)
 	fmt.Printf("  id        %s\n", g.ID)
 	fmt.Printf("  price     %s\n", priceLabel(g))
+	if g.PricePerMP != nil {
+		fmt.Printf("  image     %s per megapixel\n", FormatMediaUSD(*g.PricePerMP))
+	}
+	if g.PricePerSecond != nil {
+		fmt.Printf("  video     %s per second\n", FormatMediaUSD(*g.PricePerSecond))
+	}
 	fmt.Printf("  nodes     %s\n", scopeLabel(g.Nodes))
 	fmt.Printf("  models    %s\n", scopeLabel(g.Models))
 	fmt.Printf("  rpm       %s\n", numOrDash(g.RPM))

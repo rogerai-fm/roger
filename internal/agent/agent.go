@@ -17,6 +17,7 @@ import (
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -49,6 +50,26 @@ const shareFeeRate = 0.10
 // its pricing/schedule, and operational knobs (poll concurrency, confidential
 // attestation, bridge token).
 type Config struct {
+	// Media is the station's store of generated files (media slice 2). When set, a fetch the
+	// broker polls down (protocol.PathMediaFetch) is answered from it; nil ignores such jobs.
+	Media *MediaStore
+	// MediaBudget is the station's own daily cap on upstream spend for media jobs (N8); nil sets
+	// none. MediaSizes .. MinPerClip are a media offer's declared shape and per-file minimum
+	// (protocol.ModelOffer's media fields), set only on an image or video share.
+	MediaBudget *MediaBudget
+	MediaSizes  []string
+	MinPerImage *float64
+	Resolution  string
+	Audio       bool
+	MaxSeconds  int
+	MinPerClip  *float64
+	// Aspects are the shapes a video share makes (P5, 2026-12-12); none means 16:9 only.
+	Aspects []string
+	// UpstreamMinPerImage is a curated image station's declared upstream floor per image: with
+	// UpstreamPriceOut, what the budget counts when the upstream reports no cost (N8).
+	UpstreamMinPerImage float64
+	// UpstreamMinPerClip is a curated video station's declared upstream floor per clip (C1).
+	UpstreamMinPerClip float64
 	// Curated declares this node a PROXY for a commercial upstream API rather than a
 	// person's hardware; CuratedProvider names it, and UpstreamPriceIn/Out declare the
 	// upstream's list ($/1M) the broker derives the posted price from (list x markup) and
@@ -193,6 +214,7 @@ type Session struct {
 	loops    sync.WaitGroup // the standalone Tower loops a LAN share runs (StartLAN)
 	rereg    *reregistrar   // shared self-healing re-register coordinator
 	inflight inflightJobs   // the jobs being served now, so a broker cancel can stop them
+	slots    chan struct{}  // one per --parallel job being served (SB5); nil: no limit
 	link     atomic.Int32   // LinkState: is the BROKER actually acknowledging us?
 
 	// Private band: the broker-minted band id + the secret frequency code (the code is
@@ -584,12 +606,22 @@ func Start(cfg Config) (*Session, error) {
 	// until the first heartbeat is accepted, after which it flips to genuinely ON AIR.
 	sess.setLink(LinkConnecting)
 	go heartbeatUntil(cfg.Broker, cfg.NodeID, rereg, sess)
+	if cfg.Media != nil {
+		// Files go at 24 hours even on an idle station (N7, D2); the sweep ends with the share.
+		go cfg.Media.sweepUntil(sess.stop, MediaSweepEvery)
+	}
 
 	log.Printf("sharing: node=%s broker=%s upstream=%s model=%s ($%.2f/$%.2f per 1M) pollers=%d",
 		cfg.NodeID, cfg.Broker, cfg.Upstream, cfg.Model, cfg.PriceIn, cfg.PriceOut, cfg.Parallel)
 
+	// SB5 (2026-12-13): every job takes one of --parallel slots; a media share also runs a fetch
+	// poller that holds no slot while it polls, so a fetch never waits behind busy jobs.
+	sess.slots = make(chan struct{}, max(cfg.Parallel, 1))
 	for i := 0; i < cfg.Parallel; i++ {
-		go pollLoop(cfg, offer, priv, sess)
+		go pollLoop(cfg, offer, priv, sess, false)
+	}
+	if cfg.Media != nil {
+		go pollLoop(cfg, offer, priv, sess, true)
 	}
 	go cancelLoop(cfg, sess)
 	return sess, nil
@@ -600,7 +632,12 @@ func Start(cfg Config) (*Session, error) {
 // 404 (broker forgot the node after a restart) or 401/403 (stale token) routes to
 // a single-flight re-register instead of the silent retry, so the share heals
 // itself rather than polling a dead registration forever.
-func pollLoop(cfg Config, offer protocol.ModelOffer, priv ed25519.PrivateKey, sess *Session) {
+//
+// fetchLane marks the media share's fetch poller (SB5): it serves fetches in the background and
+// starts a job only in the background on a slot that is free at once. It never waits for a slot:
+// a job it takes with every slot busy is answered station_unavailable before any upstream call
+// (RR8), so it is always back to polling at once.
+func pollLoop(cfg Config, offer protocol.ModelOffer, priv ed25519.PrivateKey, sess *Session, fetchLane bool) {
 	poll := &http.Client{Timeout: 35 * time.Second} // must exceed the broker's hold
 	up := &http.Client{Timeout: 120 * time.Second}
 	pollURL := cfg.Broker + "/agent/poll?node=" + url.QueryEscape(cfg.NodeID)
@@ -641,6 +678,7 @@ func pollLoop(cfg Config, offer protocol.ModelOffer, priv ed25519.PrivateKey, se
 		var job protocol.Job
 		json.NewDecoder(resp.Body).Decode(&job)
 		resp.Body.Close()
+		received := time.Now() // the job's run clocks start here, not after a slot wait (RR8)
 		if job.ID != "" {
 			first := sess.accepted.first(job.ID, time.Now())
 			if resp.Header.Get(ackHeader) == "1" { // this broker wants this job acked
@@ -650,10 +688,119 @@ func pollLoop(cfg Config, offer protocol.ModelOffer, priv ed25519.PrivateKey, se
 				continue // re-delivered after a lost ack: acked again, never served twice
 			}
 		}
-		ctx, done := sess.inflight.start(job.ID)
-		recordIf(sess, job, serveJob(ctx, cfg, offer, priv, up, poll, token, job))
-		done()
+		if job.Path == protocol.PathMediaFetch { // a stored file, never an upstream call
+			if cfg.Media != nil {
+				go func(job protocol.Job, token string) {
+					defer func() { // a bad fetch never takes the station's poll loop down
+						if r := recover(); r != nil {
+							log.Printf("media fetch %s panicked: %v", job.ID, r)
+						}
+					}()
+					ctx, cancel := stopContext(sess.stop) // Stop ends the fetch (SB5)
+					defer cancel()
+					_ = ServeMediaFetch(ctx, mediaClient, cfg.Broker, cfg.NodeID, token, cfg.Media, job)
+				}(job, token)
+			}
+			continue
+		}
+		serve := func() {
+			defer sess.giveSlot()
+			ctx, done := sess.inflight.start(job.ID)
+			recordIf(sess, job, serveJob(withReceived(ctx, received), cfg, offer, priv, up, poll, token, job))
+			done()
+		}
+		if fetchLane {
+			if !sess.trySlot() { // RR8: the fetch poller never waits for a job slot
+				postResult(poll, cfg, token, mediaResult(job.ID, http.StatusServiceUnavailable,
+					protocol.MediaJobResult{Reason: protocol.MediaReasonUnavailable}))
+				continue
+			}
+			go serve()
+			continue
+		}
+		if !sess.takeSlot() {
+			return // the share stopped while the job waited for a slot
+		}
+		serve()
 	}
+}
+
+// takeSlot waits for one of the share's job slots (SB5); false when the share stops first. A
+// session made without slots (a test's) never waits.
+func (s *Session) takeSlot() bool {
+	if s.slots == nil {
+		return true
+	}
+	select {
+	case s.slots <- struct{}{}:
+		return true
+	case <-s.stop:
+		return false
+	}
+}
+
+// trySlot takes a job slot only if one is free now (RR8).
+func (s *Session) trySlot() bool {
+	if s.slots == nil {
+		return true
+	}
+	select {
+	case s.slots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+// receivedKey carries when the poller received a job, so its run clocks start there (RR8).
+type receivedKey struct{}
+
+// withReceived marks ctx with the time its job was received.
+func withReceived(ctx context.Context, at time.Time) context.Context {
+	return context.WithValue(ctx, receivedKey{}, at)
+}
+
+// receivedAt is when ctx's job was received, or now for a job served without a poller.
+func receivedAt(ctx context.Context) time.Time {
+	if at, ok := ctx.Value(receivedKey{}).(time.Time); ok {
+		return at
+	}
+	return time.Now()
+}
+
+func (s *Session) giveSlot() {
+	if s.slots != nil {
+		<-s.slots
+	}
+}
+
+// stopContext is a context that ends when stop closes, or when its cancel is called.
+func stopContext(stop <-chan struct{}) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
+}
+
+// mediaClient sends media chunks (SB5). A chunk moves at the caller's pace and the broker answers
+// it once the bytes are written to the caller, giving up on a stalled caller at 60 s, so the
+// answer is bounded at 90 s; a dial and a TLS handshake at 10 s; and one whole chunk, upload
+// included, at 5 minutes.
+var mediaClient = &http.Client{
+	Timeout: 5 * time.Minute,
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 90 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+		MaxIdleConnsPerHost:   4,
+	},
 }
 
 // brokerForgot reports whether a node-facing status means the broker no longer
@@ -779,7 +926,10 @@ func redactUpstreamKey(b []byte, key string) []byte { return station.RedactKey(b
 // stream path posts the raw job to the upstream with its key, so on a search share every job
 // takes serveCtx, whose path guard and engine adapter apply (node_bridge.feature N1).
 func serveJob(ctx context.Context, cfg Config, offer protocol.ModelOffer, priv ed25519.PrivateKey, up, poll *http.Client, token string, job protocol.Job) protocol.UsageReceipt {
-	if isStream(job.Body) && cfg.Modality != protocol.ModalitySearch {
+	// A media path never takes the stream route, whatever the share: serveCtx sends it to the
+	// media adapter or refuses it (node_share.feature N2).
+	if p := cleanUpstreamPath(job.Path); isStream(job.Body) && cfg.Modality != protocol.ModalitySearch &&
+		!protocol.IsMedia(cfg.Modality) && p != protocol.PathImages && p != protocol.PathVideos {
 		return serveStreamCtx(ctx, cfg, offer, priv, token, job)
 	}
 	res := serveCtx(ctx, cfg, offer, priv, up, job)
@@ -941,7 +1091,30 @@ func offerOf(cfg Config) protocol.ModelOffer {
 		Ctx: cfg.Ctx, CtxEstimated: cfg.CtxEstimated, Schedule: cfg.Schedule,
 		UpstreamIn: cfg.UpstreamPriceIn, UpstreamOut: cfg.UpstreamPriceOut,
 		Name: cfg.Name, Language: cfg.Language, SampleURL: cfg.SampleURL, LatencyMS: cfg.LatencyMS,
-		Voice: cfg.Voice, Speed: cfg.Speed, Engine: cfg.SearchEngine, Scope: cfg.Scope}
+		Voice: cfg.Voice, Speed: cfg.Speed, Engine: cfg.SearchEngine, Scope: cfg.Scope,
+		Sizes: cfg.MediaSizes, MinPerImage: cfg.MinPerImage, Resolution: cfg.Resolution,
+		Audio: cfg.Audio, MaxSeconds: cfg.MaxSeconds, MinPerClip: cfg.MinPerClip, Aspects: cfg.Aspects,
+		UpstreamMinPerImage: upstreamImageFloor(cfg), UpstreamMinPerClip: upstreamClipFloor(cfg)}
+}
+
+// upstreamClipFloor is a curated video station's declared upstream floor per clip (C1); nil for
+// any other offer, so its signed bytes stay the same.
+func upstreamClipFloor(cfg Config) *float64 {
+	if !cfg.Curated || cfg.Modality != protocol.ModalityVideo {
+		return nil
+	}
+	v := cfg.UpstreamMinPerClip
+	return &v
+}
+
+// upstreamImageFloor is a curated image station's declared upstream floor per image
+// (curated_media.feature C1); nil for any other offer, so its signed bytes stay the same.
+func upstreamImageFloor(cfg Config) *float64 {
+	if !cfg.Curated || cfg.Modality != protocol.ModalityImage {
+		return nil
+	}
+	v := cfg.UpstreamMinPerImage
+	return &v
 }
 
 // heartbeatBody is what a heartbeat sends: the node id and nothing else.
@@ -966,6 +1139,11 @@ func serveCtx(ctx context.Context, cfg Config, offer protocol.ModelOffer, priv e
 	p := cleanUpstreamPath(job.Path)
 	if !isAllowedUpstreamPath(p) {
 		return protocol.JobResult{ID: job.ID, Status: http.StatusNotFound, Body: []byte(`{"error":"unsupported path"}`)}
+	}
+	// A media share answers its own media path only, and a media path reaches no other share
+	// (node_share.feature N2): the image adapter, never the chat relay.
+	if protocol.IsMedia(cfg.Modality) || p == protocol.PathImages || p == protocol.PathVideos {
+		return serveMedia(ctx, cfg, offer, priv, job, p)
 	}
 	// A SEARCH share answers search jobs only, through its engine adapter; any other share
 	// refuses one. A chat or voice job never reaches a search engine's address, and a search
@@ -1076,7 +1254,8 @@ func cleanUpstreamPath(p string) string {
 // back-compat. Case-sensitive (the relay treats paths case-sensitively). Extend it by adding one
 // term for a new canonical modality.
 func isAllowedUpstreamPath(p string) bool {
-	return p == "" || p == pathChat || p == pathChatAlias || isSpeechPath(p) || p == pathTranscribe || p == pathSearch
+	return p == "" || p == pathChat || p == pathChatAlias || isSpeechPath(p) || p == pathTranscribe || p == pathSearch ||
+		p == protocol.PathImages || p == protocol.PathVideos
 }
 
 // serveSearch answers a search job through the share's engine (internal/searchengine) and signs

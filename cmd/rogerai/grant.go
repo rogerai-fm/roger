@@ -80,6 +80,8 @@ func cmdGrantCreate(cfg config, args []string) error {
 	name := fs.String("name", "", "label shown on your dashboard (required), e.g. my-bots")
 	free := fs.Bool("free", false, "free key - costs nobody (the default)")
 	priceOut := fs.String("price-out", "", "charge $/1M output tokens (a priced grant: each person who adds it pays)")
+	pricePerMP := fs.String("price-per-mp", "", "charge this per megapixel for images (a grant with no image price does not cover images)")
+	pricePerSecond := fs.String("price-per-second", "", "charge this per second for video (a grant with no video price does not cover video)")
 	// Advanced (hidden unless --advanced): the full power, defaulted sanely.
 	advanced := fs.Bool("advanced", false, "show the advanced flags (models, nodes, rpm, caps, expiry, self, price-in)")
 	models := fs.String("models", "", "restrict to these models (comma-separated; default: any)")
@@ -100,6 +102,8 @@ func cmdGrantCreate(cfg config, args []string) error {
   --name <label>     (required) shown on your dashboard
   --free             free key, costs nobody (default)
   --price-out <P>    charge $/1M output (a priced grant: each person who adds it pays)
+  --price-per-mp <P>      charge P per megapixel for images, exactly, with no station minimum
+  --price-per-second <P>  charge P per second for video
   --advanced         reveal: --models --nodes --rpm --daily-cap --monthly-cap --expires --self --price-in
 
 The secret is printed ONCE. A conservative daily token cap is set by default so a
@@ -131,6 +135,22 @@ forgotten key is self-limiting; override with --daily-cap (or 0 to disable).
 		}
 		*p.dst = v
 	}
+	// A media price is read by the same reader; a grant with none for a modality does not
+	// cover it, and the station's media price applies (M10).
+	var perMP, perSecond *float64
+	for _, p := range []struct {
+		raw string
+		dst **float64
+	}{{*pricePerMP, &perMP}, {*pricePerSecond, &perSecond}} {
+		if p.raw == "" {
+			continue
+		}
+		v, err := client.ParseGrantPrice(p.raw)
+		if err != nil {
+			return err
+		}
+		*p.dst = &v
+	}
 	var expiresAt int64
 	if *expires != "" {
 		t, err := parseExpires(*expires)
@@ -153,6 +173,7 @@ forgotten key is self-limiting; override with --daily-cap (or 0 to disable).
 		Models: splitCSV(*models), Nodes: splitCSV(*nodes),
 		RPM: *rpm, DailyCap: *dailyCap, MonthlyCap: *monthlyCap,
 		ExpiresAt: expiresAt, Self: *self,
+		PricePerMP: perMP, PricePerSecond: perSecond,
 	})
 }
 

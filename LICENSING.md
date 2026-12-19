@@ -31,6 +31,13 @@ and no others. Today that is:
 - `internal/protocol/auth.go` - the request-signing scheme a node or consumer uses to prove
   who is spending. Without it the protocol above is not implementable against a real broker,
   so it belongs to the same surface.
+- `internal/protocol/media.go` - the image and video offer rules a media node registers with:
+  the `image` and `video` modalities, the `megapixel` and `second` units, and the shape of a
+  complete media declaration (founder ruling 2026-12-09, docs/media-api.md P9).
+- `internal/protocol/media_wire.go` - the wire a node speaks to send a generated file back to
+  the broker: the fetch job and the chunk path.
+- `internal/protocol/media_job.go` - the media job a node is sent and how it answers: the image
+  job body, the facts of each generated file, and the reasons a media job ends without files.
 
 Deliberately **not** carved out, though they live in the same package: `band.go` (private
 frequency codes) and `rc.go` (the remote-control wire) are platform features, not things a

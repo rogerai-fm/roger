@@ -172,8 +172,8 @@ func (s *Server) localRow(model string) (node.ShareRow, bool) {
 		if r.Model != model || r.Upstream == "" {
 			continue
 		}
-		if r.Modality == protocol.ModalityTTS || r.Modality == protocol.ModalitySTT || r.Modality == protocol.ModalitySearch {
-			continue
+		if !protocol.IsChatModality(r.Modality) {
+			continue // an allow-list: only chat holds a conversation
 		}
 		return r, true
 	}

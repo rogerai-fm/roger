@@ -439,7 +439,7 @@ func TestPollLoopSelfHeals(t *testing.T) {
 
 	const pollers = 4
 	for i := 0; i < pollers; i++ {
-		go pollLoop(cfg, protocol.ModelOffer{}, priv, sess)
+		go pollLoop(cfg, protocol.ModelOffer{}, priv, sess, false)
 	}
 
 	// Wait until the pollers have healed and are polling with the fresh token.

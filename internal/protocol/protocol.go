@@ -121,6 +121,22 @@ type ModelOffer struct {
 	// the broker — they configure the operator's LOCAL Kokoro, never a node address on the wire.
 	Voice string  `json:"voice,omitempty"`
 	Speed float64 `json:"speed,omitempty"`
+	// Media fields (features/media/offer_modality.feature). Set only on image or video offers;
+	// omitempty keeps every other offer's signed bytes byte-identical to before media.
+	Sizes      []string `json:"sizes,omitempty"`
+	Resolution string   `json:"resolution,omitempty"`
+	Audio      bool     `json:"audio,omitempty"`
+	MaxSeconds int      `json:"max_seconds,omitempty"`
+	// Aspects are the shapes a video offer makes, 1 to 3 of "16:9", "9:16" and "1:1" (P5,
+	// 2026-12-12). Covered by the signature. An offer that names none makes 16:9 only.
+	Aspects     []string `json:"aspects,omitempty"`
+	MinPerImage *float64 `json:"min_per_image,omitempty"`
+	MinPerClip  *float64 `json:"min_per_clip,omitempty"`
+	// UpstreamMinPerImage / UpstreamMinPerClip are a CURATED media station's declared upstream
+	// floor per file (curated_media.feature C1): with UpstreamOut, the real upstream cost, kept
+	// apart from the posted price and covered by the signature like it.
+	UpstreamMinPerImage *float64 `json:"upstream_min_per_image,omitempty"`
+	UpstreamMinPerClip  *float64 `json:"upstream_min_per_clip,omitempty"`
 }
 
 // ParamsBMax is the largest parameter count (billions) a station may declare.
@@ -170,6 +186,10 @@ func canonicalUnit(modality string) string {
 		return UnitByte
 	case ModalitySearch:
 		return UnitQuery
+	case ModalityImage:
+		return UnitMegapixel
+	case ModalityVideo:
+		return UnitSecond
 	default: // chat + the empty back-compat default
 		return UnitToken
 	}
@@ -191,6 +211,9 @@ func (o *ModelOffer) Normalize() {
 		}
 	}
 	o.Capabilities = CanonicalCapabilities(o.Capabilities)
+	if IsMedia(o.Modality) {
+		o.normalizeMedia()
+	}
 	o.Quant = CanonicalQuant(o.Quant)
 	o.Weights = CanonicalVariantText(o.Weights)
 	o.Variant = CanonicalVariantText(o.Variant)
@@ -341,7 +364,7 @@ func CanonicalCapabilities(in []string) []string {
 // CLOSED — an unknown modality is rejected, not silently trusted. Empty is valid (-> chat).
 func (o ModelOffer) ValidModality() bool {
 	switch o.Modality {
-	case "", ModalityChat, modalityTextAlias, ModalityTTS, ModalitySTT, ModalitySearch:
+	case "", ModalityChat, modalityTextAlias, ModalityTTS, ModalitySTT, ModalitySearch, ModalityImage, ModalityVideo:
 		return true
 	default:
 		return false
@@ -684,6 +707,20 @@ type UsageReceipt struct {
 	LAN bool `json:"lan,omitempty"`
 	// Instance names the running roger that served, on a local receipt.
 	Instance string `json:"instance,omitempty"`
+	// MediaFiles are the facts of every file a media job made, in index order (index, sha256,
+	// byte length, media type; never the bytes). NODE-set and covered by both signatures, so the
+	// sha256 a station later streams against is the one it signed (node_share.feature N7).
+	// omitempty keeps every other receipt's signed bytes as they were.
+	MediaFiles []MediaFile `json:"media_files,omitempty"`
+	// Charged and StationShare are BROKER-set on a media receipt (2026-12-13): the credits this
+	// file was actually charged, after the hold cap, and the part of that charge the station
+	// earned. A media charge is not price x units (the per-file minimum and the hold cap decide
+	// it), so without them a co-signed receipt could not be checked against earnings. Pointers,
+	// so a $0 charge is written as 0 rather than left out; nil on every other receipt, so no
+	// older receipt's signed bytes change. Zeroed in the node form like Unit; covered by the
+	// broker form.
+	Charged      *float64 `json:"charged,omitempty"`
+	StationShare *float64 `json:"station_share,omitempty"`
 	// RelayRequestID is the consumer-facing request id (X-RogerAI-Request-Id) this attempt
 	// belongs to. Broker-internal: never serialized, so it is in neither signed form, never
 	// reaches a station, and travels only to the store's consumer-side ledger row.
@@ -742,8 +779,9 @@ func (r UsageReceipt) nodeSigningBytes() []byte {
 	// keeps it, so the co-signed receipt still proves the designation.
 	c.Curated = false
 	c.CuratedAtCost = false
-	c.DispatchedModel = ""  // broker-set, like Curated
-	c.Unit, c.Units = "", 0 // broker-set: the unit and the broker's own count of it
+	c.DispatchedModel = ""               // broker-set, like Curated
+	c.Unit, c.Units = "", 0              // broker-set: the unit and the broker's own count of it
+	c.Charged, c.StationShare = nil, nil // broker-set: a media file's charge and station share
 	// The void audit fields are broker-set on the $0 path after the node signed, so they
 	// are zeroed here like GrantID; brokerSigningBytes keeps them, so a co-signed void
 	// receipt proves WHY nothing was billed and tampering with the reason is detectable.

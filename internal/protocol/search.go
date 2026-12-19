@@ -35,12 +35,12 @@ func (o ModelOffer) OfferError() string {
 		if !ValidEngine(o.Engine) {
 			return fmt.Sprintf("search offer %q needs engine brave, searxng or native (got %q)", o.Model, o.Engine)
 		}
-		return ""
+		return o.mediaOfferError()
 	}
 	if o.Engine != "" {
 		return fmt.Sprintf("offer %q is not a search offer and cannot carry engine %q", o.Model, o.Engine)
 	}
-	return ""
+	return o.mediaOfferError()
 }
 
 // CanonicalScope is a search offer's scope line as it may be displayed: flattened to one line

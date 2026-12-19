@@ -105,7 +105,7 @@ func TestPollAcksBeforeServingAndDedupes(t *testing.T) {
 	cfg := Config{Broker: broker.URL, Upstream: upstream.URL, NodeID: "n1", Model: "m"}
 	reg := protocol.NodeRegistration{NodeID: "n1", BridgeToken: "tok"}
 	sess := &Session{cfg: cfg, stop: make(chan struct{}), rereg: newReregistrar(broker.URL, reg, priv)}
-	go pollLoop(cfg, protocol.ModelOffer{Model: "m"}, priv, sess)
+	go pollLoop(cfg, protocol.ModelOffer{Model: "m"}, priv, sess, false)
 	defer close(sess.stop)
 
 	deadline := time.Now().Add(5 * time.Second)
@@ -159,7 +159,7 @@ func TestPollDoesNotAckWhenNotAsked(t *testing.T) {
 	_, priv, _ := ed25519.GenerateKey(nil)
 	cfg := Config{Broker: broker.URL, Upstream: upstream.URL, NodeID: "n1", Model: "m"}
 	sess := &Session{cfg: cfg, stop: make(chan struct{}), rereg: newReregistrar(broker.URL, protocol.NodeRegistration{NodeID: "n1", BridgeToken: "t"}, priv)}
-	go pollLoop(cfg, protocol.ModelOffer{Model: "m"}, priv, sess)
+	go pollLoop(cfg, protocol.ModelOffer{Model: "m"}, priv, sess, false)
 	defer close(sess.stop)
 	deadline := time.Now().Add(5 * time.Second)
 	for results.Load() == 0 {

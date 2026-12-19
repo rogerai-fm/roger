@@ -55,6 +55,9 @@ func inferCategory(id, modality string, caps []string) (string, string) {
 	if modality == protocol.ModalitySearch {
 		return "retrieval", protocol.ModalitySearch
 	}
+	if protocol.IsMedia(modality) {
+		return "generation", modality // derived from the modality, never guessed from the id (P6)
+	}
 	for _, r := range inferRules {
 		if r.re.MatchString(id) {
 			return r.category, r.sub

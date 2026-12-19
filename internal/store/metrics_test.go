@@ -65,7 +65,9 @@ func freshPostgres(t *testing.T, dsn string) *Postgres {
 		rogerai.recount_holds, rogerai.reports, rogerai.appeals, rogerai.csam_incidents, rogerai.moderation_flags,
 		rogerai.banned_nodes, rogerai.banned_owners, rogerai.owner_strikes,
 		rogerai.checkout_charges, rogerai.offer_overrides, rogerai.offer_meta_overrides, rogerai.private_bands,
-		rogerai.pending_holds, rogerai.edge_nodes, rogerai.account_keys, rogerai.idempotency_claims
+		rogerai.pending_holds, rogerai.edge_nodes, rogerai.account_keys, rogerai.idempotency_claims,
+		rogerai.media_jobs, rogerai.media_settings, rogerai.media_audit, rogerai.media_caps, rogerai.media_cap_pending, rogerai.media_upstream_costs, rogerai.media_offair, rogerai.media_blocks,
+		rogerai.media_fetches, rogerai.media_fetch_bytes
 		RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("truncate tables: %v", err)
 	}

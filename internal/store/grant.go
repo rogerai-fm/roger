@@ -28,10 +28,19 @@ type Grant struct {
 	Burst      float64  `json:"burst"`       // rate-limit bucket depth (0 = broker default)
 	DailyCap   int64    `json:"daily_cap"`   // max tokens/UTC-day (0 = unlimited)
 	MonthlyCap int64    `json:"monthly_cap"` // max tokens/UTC-month (0 = unlimited)
-	Self       bool     `json:"self"`        // a --self grant (owner's own boxes/agents; always $0)
-	ExpiresAt  int64    `json:"expires_at"`  // unix; 0 = never
-	Revoked    bool     `json:"revoked"`
-	CreatedAt  int64    `json:"created_at"`
+	// DailyCreditCap and MonthlyCreditCap cap what the grant spends in credits per UTC day and
+	// month, chat and media together (founder ruling 2026-12-11, M10). 0 = no credit cap.
+	DailyCreditCap   float64 `json:"daily_credit_cap,omitempty"`
+	MonthlyCreditCap float64 `json:"monthly_credit_cap,omitempty"`
+	Self             bool    `json:"self"`       // a --self grant (owner's own boxes/agents; always $0)
+	ExpiresAt        int64   `json:"expires_at"` // unix; 0 = never
+	Revoked          bool    `json:"revoked"`
+	CreatedAt        int64   `json:"created_at"`
+	// PriceImage and PriceVideo are the grant's own media prices (founder ruling 2026-12-10, M10):
+	// per 1,000,000 units, the unit of the media offers (megapixels for image, seconds for video).
+	// nil = the grant does not cover that modality, and the station's media price applies.
+	PriceImage *float64 `json:"price_image,omitempty"`
+	PriceVideo *float64 `json:"price_video,omitempty"`
 	// Gen is the secret's generation. A reprice gives the grant a new secret and the next
 	// generation, which ends every copy an account added before it (GrantAdd.Current).
 	Gen int64 `json:"gen,omitempty"`
@@ -56,6 +65,24 @@ type Grant struct {
 type GrantUsage struct {
 	DayTokens   int64 `json:"day_tokens"`   // tokens served in the current UTC day
 	MonthTokens int64 `json:"month_tokens"` // tokens served in the current UTC month
+	// DayCredits and MonthCredits are the credits spent through the grant in the current UTC day
+	// and month: chat and media together (founder ruling 2026-12-11).
+	DayCredits   float64 `json:"day_credits"`
+	MonthCredits float64 `json:"month_credits"`
+}
+
+// GrantCreditStore counts what a grant spends in credits. Both stores implement it; the broker
+// type-asserts it.
+type GrantCreditStore interface {
+	// AddGrantCredits adds credits spent through the grant to its UTC day and month.
+	AddGrantCredits(id string, credits float64, now time.Time) error
+}
+
+func validCredits(v float64) error {
+	if !finiteNonNeg(v) {
+		return errors.New("grant credits must be a finite number >= 0")
+	}
+	return nil
 }
 
 // GrantPatch is the set of editable grant fields (PATCH /grants/{id}). A nil
@@ -72,8 +99,19 @@ type GrantPatch struct {
 	Burst      *float64  `json:"burst,omitempty"`
 	DailyCap   *int64    `json:"daily_cap,omitempty"`
 	MonthlyCap *int64    `json:"monthly_cap,omitempty"`
-	ExpiresAt  *int64    `json:"expires_at,omitempty"`
-	Revoked    *bool     `json:"revoked,omitempty"`
+	// DailyCreditCap and MonthlyCreditCap are the credit caps (Grant.DailyCreditCap).
+	DailyCreditCap   *float64 `json:"daily_credit_cap,omitempty"`
+	MonthlyCreditCap *float64 `json:"monthly_credit_cap,omitempty"`
+	ExpiresAt        *int64   `json:"expires_at,omitempty"`
+	Revoked          *bool    `json:"revoked,omitempty"`
+	// The media prices are set by the broker from the owner's per-unit prices, never decoded
+	// from a request body as they are stored (per 1,000,000 units).
+	PriceImage *float64 `json:"-"`
+	PriceVideo *float64 `json:"-"`
+	// ClearImage and ClearVideo remove a media price (the owner sent null, founder ruling
+	// 2026-12-12). A price in PriceImage or PriceVideo wins over a clear of the same modality.
+	ClearImage bool `json:"-"`
+	ClearVideo bool `json:"-"`
 }
 
 // Expired reports whether the grant has passed its expiry (0 = never).
@@ -118,6 +156,65 @@ type GrantAdd struct {
 // an empty list means every station or model.
 type GrantScope struct {
 	Nodes, Models *[]string
+	// Media, when set, replaces both media prices (a nil price inside drops that modality).
+	// nil keeps the grant's own.
+	Media *GrantMediaPrices
+}
+
+// GrantMediaPrices is a reprice's media prices, per 1,000,000 units (Grant.PriceImage).
+type GrantMediaPrices struct {
+	Image, Video *float64
+}
+
+// MediaPrice is what the grant charges for a media modality, per 1,000,000 units, and whether it
+// covers it at all. Only a media price covers media: the free and self flags never do (M10). A
+// free grant key and self-use are free on media through the request's own pricing, not here.
+func (g Grant) MediaPrice(modality string) (float64, bool) {
+	var p *float64
+	switch modality {
+	case "image":
+		p = g.PriceImage
+	case "video":
+		p = g.PriceVideo
+	default:
+		return 0, false
+	}
+	if p == nil {
+		return 0, false
+	}
+	if *p < 0 { // the same clamp as GrantPrice: a price never credits the payer
+		return 0, true
+	}
+	return *p, true
+}
+
+// HasMediaPrice reports whether the grant carries any media price, even 0. Such a grant is never
+// marked free: its media price is what it charges (M10).
+func (g Grant) HasMediaPrice() bool { return g.PriceImage != nil || g.PriceVideo != nil }
+
+// Priced reports whether the grant charges anything: a chat price or a media price above 0.
+func (g Grant) Priced() bool {
+	if g.Free || g.Self {
+		return false
+	}
+	if in, out := g.GrantPrice(); in > 0 || out > 0 {
+		return true
+	}
+	for _, m := range []string{"image", "video"} {
+		if p, ok := g.MediaPrice(m); ok && p > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// copyPrice is a fresh pointer to the same price, so a stored grant never shares one with a caller.
+func copyPrice(p *float64) *float64 {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
 
 // Current reports whether the copy was added under the grant's present secret. A copy from
@@ -159,11 +256,41 @@ func (g Grant) applyPatch(p GrantPatch) Grant {
 	if p.MonthlyCap != nil {
 		g.MonthlyCap = *p.MonthlyCap
 	}
+	if p.DailyCreditCap != nil {
+		g.DailyCreditCap = *p.DailyCreditCap
+	}
+	if p.MonthlyCreditCap != nil {
+		g.MonthlyCreditCap = *p.MonthlyCreditCap
+	}
 	if p.ExpiresAt != nil {
 		g.ExpiresAt = *p.ExpiresAt
 	}
 	if p.Revoked != nil {
 		g.Revoked = *p.Revoked
+	}
+	g = g.ApplyMediaClears(p)
+	if p.PriceImage != nil {
+		g.PriceImage = copyPrice(p.PriceImage)
+	}
+	if p.PriceVideo != nil {
+		g.PriceVideo = copyPrice(p.PriceVideo)
+	}
+	// A grant with a media price, even 0, is never marked free (M10). Checked here as well, under
+	// the row lock, so an edit that raced a reprice adding a media price cannot mark it free.
+	if p.Free != nil && *p.Free && g.HasMediaPrice() {
+		g.Free = false
+	}
+	return g
+}
+
+// ApplyMediaClears returns g with the media prices the patch clears removed (the handler reads it
+// to tell whether an edit that marks a grant free leaves it a media price).
+func (g Grant) ApplyMediaClears(p GrantPatch) Grant {
+	if p.ClearImage && p.PriceImage == nil {
+		g.PriceImage = nil
+	}
+	if p.ClearVideo && p.PriceVideo == nil {
+		g.PriceVideo = nil
 	}
 	return g
 }
@@ -183,6 +310,8 @@ type grantStore struct {
 	bySecret map[string]string              // secret_hash -> id
 	dayUsage map[string]int64               // "id|YYYY-MM-DD" -> tokens
 	monUsage map[string]int64               // "id|YYYY-MM" -> tokens
+	dayCred  map[string]float64             // "id|YYYY-MM-DD" -> credits spent
+	monCred  map[string]float64             // "id|YYYY-MM" -> credits spent
 	adds     map[string]map[string]GrantAdd // wallet -> grant id -> the copy (Grant unset)
 }
 
@@ -190,6 +319,7 @@ func newGrantStore() *grantStore {
 	return &grantStore{
 		grants: map[string]Grant{}, bySecret: map[string]string{},
 		dayUsage: map[string]int64{}, monUsage: map[string]int64{},
+		dayCred: map[string]float64{}, monCred: map[string]float64{},
 		adds: map[string]map[string]GrantAdd{},
 	}
 }
@@ -200,6 +330,7 @@ func (m *Mem) CreateGrant(g Grant) error {
 	if g.CreatedAt == 0 {
 		g.CreatedAt = time.Now().Unix()
 	}
+	g.PriceImage, g.PriceVideo = copyPrice(g.PriceImage), copyPrice(g.PriceVideo)
 	m.gs.grants[g.ID] = g
 	m.gs.bySecret[g.SecretHash] = g.ID
 	return nil
@@ -256,9 +387,22 @@ func (m *Mem) GrantUsageOf(id string, now time.Time) (GrantUsage, error) {
 	m.gs.mu.Lock()
 	defer m.gs.mu.Unlock()
 	return GrantUsage{
-		DayTokens:   m.gs.dayUsage[id+"|"+dayKey(now)],
-		MonthTokens: m.gs.monUsage[id+"|"+monthKey(now)],
+		DayTokens:    m.gs.dayUsage[id+"|"+dayKey(now)],
+		MonthTokens:  m.gs.monUsage[id+"|"+monthKey(now)],
+		DayCredits:   m.gs.dayCred[id+"|"+dayKey(now)],
+		MonthCredits: m.gs.monCred[id+"|"+monthKey(now)],
 	}, nil
+}
+
+func (m *Mem) AddGrantCredits(id string, credits float64, now time.Time) error {
+	if err := validCredits(credits); err != nil {
+		return err
+	}
+	m.gs.mu.Lock()
+	defer m.gs.mu.Unlock()
+	m.gs.dayCred[id+"|"+dayKey(now)] += credits
+	m.gs.monCred[id+"|"+monthKey(now)] += credits
+	return nil
 }
 
 func (m *Mem) AddGrantUsage(id string, tokens int64, now time.Time) error {
@@ -277,7 +421,13 @@ func (m *Mem) RepriceGrant(id, owner, newHash string, in, out float64, scope Gra
 		return Grant{}, false, nil
 	}
 	delete(m.gs.bySecret, g.SecretHash)
-	g.SecretHash, g.PriceIn, g.PriceOut, g.Free, g.Gen = newHash, in, out, in == 0 && out == 0, g.Gen+1
+	g.SecretHash, g.PriceIn, g.PriceOut, g.Gen = newHash, in, out, g.Gen+1
+	if scope.Media != nil {
+		g.PriceImage, g.PriceVideo = copyPrice(scope.Media.Image), copyPrice(scope.Media.Video)
+	}
+	probe := g
+	probe.Free, probe.Self = false, false
+	g.Free = !probe.Priced() && !g.HasMediaPrice()
 	if scope.Nodes != nil {
 		g.Nodes = append([]string(nil), *scope.Nodes...)
 	}

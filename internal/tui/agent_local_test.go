@@ -300,6 +300,30 @@ func TestAPublicBandKeepsItsBandRow(t *testing.T) {
 	}
 }
 
+// An image or video share is not a chat model either (media slice 1): the picker is an
+// allow-list of chat, so no new modality ever lands in it by default.
+func TestAgentSkipsAMediaShare(t *testing.T) {
+	m := agentWithPrivateLocal(t)
+	m.setShareRows([]shareRow{
+		{model: "grok-4.6", ctx: 32768, upstream: "http://127.0.0.1:11434/v1/chat/completions"},
+		{model: "qwen/qwen-image-3", modality: protocol.ModalityImage, upstream: "http://127.0.0.1:8188"},
+		{model: "alibaba/wan-3.0", modality: protocol.ModalityVideo, upstream: "http://127.0.0.1:8189"},
+		{model: "tune", modality: "music", upstream: "http://127.0.0.1:8190"},
+	})
+	got := map[string]bool{}
+	for _, r := range m.localAgentRows() {
+		got[r.model] = true
+	}
+	for _, bad := range []string{"qwen/qwen-image-3", "alibaba/wan-3.0", "tune"} {
+		if got[bad] {
+			t.Errorf("%q was offered to the agent as a chat model", bad)
+		}
+	}
+	if !got["grok-4.6"] {
+		t.Error("the chat share must still be offered")
+	}
+}
+
 // A search share is not a chat model: it answers on /v1/search and is priced per query, so
 // offering it as an agent brain could only fail. Same rule as a voice share.
 func TestAgentSkipsASearchShare(t *testing.T) {
@@ -312,5 +336,26 @@ func TestAgentSkipsASearchShare(t *testing.T) {
 		if r.model == "web-search" {
 			t.Fatal("a search share was offered to the agent as a chat model")
 		}
+	}
+}
+
+// Only a chat model can run the agent loop: a local scan row of any other kind (voice, and
+// image or video once detection can classify them) never reaches the picker.
+func TestPickerSkipsLocalNonChatModels(t *testing.T) {
+	m := agentWithLocals(t)
+	m.localFound[0].Models = []string{"qwen3-vl-8b", "flux-schnell", "wan-video", "web-search"}
+	m.localFound[0].Modality = map[string]string{"flux-schnell": "image", "wan-video": "video", "web-search": "search"}
+	pm, _ := m.openAgentModelPicker()
+	got := map[string]bool{}
+	for _, r := range asModel(pm).agentPickerRows {
+		got[r.model] = true
+	}
+	for _, bad := range []string{"flux-schnell", "wan-video", "web-search"} {
+		if got[bad] {
+			t.Errorf("a non-chat local model reached the agent picker: %q", bad)
+		}
+	}
+	if !got["qwen3-vl-8b"] {
+		t.Error("the chat model was dropped from the agent picker")
 	}
 }

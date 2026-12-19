@@ -36,6 +36,7 @@ import (
 	"rogerai.fm/roger/v7/internal/client"
 	"rogerai.fm/roger/v7/internal/glyphs"
 	"rogerai.fm/roger/v7/internal/harness"
+	"rogerai.fm/roger/v7/internal/protocol"
 )
 
 // The AGENT runs on the TUNED-IN channel's model - never a stale config/default
@@ -376,6 +377,20 @@ func (m model) agentModelCandidates() []string {
 	for _, b := range m.bands {
 		if !b.chatPartner() {
 			oneJob[b.model] = true
+		}
+	}
+	// A model the feed lists only as something other than chat (an image or video station has
+	// no band at all) is not a chat partner either, even when it was tuned or remembered.
+	chatOffer, listed := map[string]bool{}, map[string]bool{}
+	for _, o := range m.offers {
+		listed[o.Model] = true
+		if protocol.IsChatModality(o.Modality) {
+			chatOffer[o.Model] = true
+		}
+	}
+	for mdl := range listed {
+		if !chatOffer[mdl] {
+			oneJob[mdl] = true
 		}
 	}
 	add := func(s string) {

@@ -35,11 +35,11 @@ func (p *Postgres) CreateGrant(g Grant) error {
 		g.CreatedAt = time.Now().Unix()
 	}
 	_, err := p.db.Exec(`INSERT INTO rogerai.grants
-		(id,secret_hash,owner,label,nodes,models,free,price_in,price_out,rpm,burst,daily_cap,monthly_cap,self,expires_at,revoked,created_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+		(id,secret_hash,owner,label,nodes,models,free,price_in,price_out,rpm,burst,daily_cap,monthly_cap,self,expires_at,revoked,created_at,price_image,price_video,daily_credit_cap,monthly_credit_cap)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
 		g.ID, g.SecretHash, g.Owner, g.Label, jsonStrSlice(g.Nodes), jsonStrSlice(g.Models),
 		g.Free, g.PriceIn, g.PriceOut, g.RPM, g.Burst, g.DailyCap, g.MonthlyCap, g.Self,
-		g.ExpiresAt, g.Revoked, g.CreatedAt)
+		g.ExpiresAt, g.Revoked, g.CreatedAt, g.PriceImage, g.PriceVideo, g.DailyCreditCap, g.MonthlyCreditCap)
 	return err
 }
 
@@ -47,18 +47,25 @@ func (p *Postgres) CreateGrant(g Grant) error {
 func (p *Postgres) scanGrant(row interface{ Scan(...any) error }) (Grant, error) {
 	var g Grant
 	var nodes, models []byte
+	var img, vid sql.NullFloat64
 	err := row.Scan(&g.ID, &g.SecretHash, &g.Owner, &g.Label, &nodes, &models,
 		&g.Free, &g.PriceIn, &g.PriceOut, &g.RPM, &g.Burst, &g.DailyCap, &g.MonthlyCap,
-		&g.Self, &g.ExpiresAt, &g.Revoked, &g.CreatedAt, &g.Gen)
+		&g.Self, &g.ExpiresAt, &g.Revoked, &g.CreatedAt, &g.Gen, &img, &vid, &g.DailyCreditCap, &g.MonthlyCreditCap)
 	if err != nil {
 		return Grant{}, err
+	}
+	if img.Valid {
+		g.PriceImage = &img.Float64
+	}
+	if vid.Valid {
+		g.PriceVideo = &vid.Float64
 	}
 	_ = json.Unmarshal(nodes, &g.Nodes)
 	_ = json.Unmarshal(models, &g.Models)
 	return g, nil
 }
 
-const grantCols = `id,secret_hash,owner,label,nodes,models,free,price_in,price_out,rpm,burst,daily_cap,monthly_cap,self,expires_at,revoked,created_at,gen`
+const grantCols = `id,secret_hash,owner,label,nodes,models,free,price_in,price_out,rpm,burst,daily_cap,monthly_cap,self,expires_at,revoked,created_at,gen,price_image,price_video,daily_credit_cap,monthly_credit_cap`
 
 func (p *Postgres) GrantBySecretHash(hash string) (Grant, bool, error) {
 	g, err := p.scanGrant(p.db.QueryRow(`SELECT `+grantCols+` FROM rogerai.grants WHERE secret_hash=$1`, hash))
@@ -115,9 +122,11 @@ func (p *Postgres) UpdateGrant(id, owner string, patch GrantPatch) (Grant, bool,
 	g = g.applyPatch(patch)
 	if _, err := tx.Exec(`UPDATE rogerai.grants SET
 		label=$3,nodes=$4,models=$5,free=$6,price_in=$7,price_out=$8,rpm=$9,burst=$10,
-		daily_cap=$11,monthly_cap=$12,expires_at=$13,revoked=$14 WHERE id=$1 AND owner=$2`,
+		daily_cap=$11,monthly_cap=$12,expires_at=$13,revoked=$14,price_image=$15,price_video=$16,
+		daily_credit_cap=$17,monthly_credit_cap=$18 WHERE id=$1 AND owner=$2`,
 		id, owner, g.Label, jsonStrSlice(g.Nodes), jsonStrSlice(g.Models), g.Free,
-		g.PriceIn, g.PriceOut, g.RPM, g.Burst, g.DailyCap, g.MonthlyCap, g.ExpiresAt, g.Revoked); err != nil {
+		g.PriceIn, g.PriceOut, g.RPM, g.Burst, g.DailyCap, g.MonthlyCap, g.ExpiresAt, g.Revoked,
+		g.PriceImage, g.PriceVideo, g.DailyCreditCap, g.MonthlyCreditCap); err != nil {
 		return Grant{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -130,9 +139,11 @@ func (p *Postgres) GrantUsageOf(id string, now time.Time) (GrantUsage, error) {
 	var u GrantUsage
 	row := p.db.QueryRow(`SELECT
 		COALESCE((SELECT tokens FROM rogerai.grant_usage WHERE grant_id=$1 AND bucket=$2),0),
-		COALESCE((SELECT tokens FROM rogerai.grant_usage WHERE grant_id=$1 AND bucket=$3),0)`,
+		COALESCE((SELECT tokens FROM rogerai.grant_usage WHERE grant_id=$1 AND bucket=$3),0),
+		COALESCE((SELECT credits FROM rogerai.grant_usage WHERE grant_id=$1 AND bucket=$2),0),
+		COALESCE((SELECT credits FROM rogerai.grant_usage WHERE grant_id=$1 AND bucket=$3),0)`,
 		id, dayKey(now), monthKey(now))
-	if err := row.Scan(&u.DayTokens, &u.MonthTokens); err != nil {
+	if err := row.Scan(&u.DayTokens, &u.MonthTokens, &u.DayCredits, &u.MonthCredits); err != nil {
 		return GrantUsage{}, err
 	}
 	return u, nil
@@ -153,6 +164,24 @@ func (p *Postgres) AddGrantUsage(id string, tokens int64, now time.Time) error {
 	return tx.Commit()
 }
 
+func (p *Postgres) AddGrantCredits(id string, credits float64, now time.Time) error {
+	if err := validCredits(credits); err != nil {
+		return err
+	}
+	tx, err := p.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, win := range []string{dayKey(now), monthKey(now)} {
+		if _, err := tx.Exec(`INSERT INTO rogerai.grant_usage(grant_id,bucket,tokens,credits) VALUES($1,$2,0,$3)
+			ON CONFLICT (grant_id,bucket) DO UPDATE SET credits=rogerai.grant_usage.credits+$3`, id, win, credits); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (p *Postgres) RepriceGrant(id, owner, newHash string, in, out float64, scope GrantScope) (Grant, bool, error) {
 	list := func(l *[]string) any { // NULL keeps the stored list
 		if l == nil {
@@ -161,13 +190,38 @@ func (p *Postgres) RepriceGrant(id, owner, newHash string, in, out float64, scop
 		b, _ := json.Marshal(append([]string{}, *l...))
 		return string(b)
 	}
-	g, err := p.scanGrant(p.db.QueryRow(`UPDATE rogerai.grants SET secret_hash=$3,price_in=$4,price_out=$5,free=$6,gen=gen+1,
-		nodes=COALESCE($7::jsonb,nodes),models=COALESCE($8::jsonb,models)
-		WHERE id=$1 AND owner=$2 AND NOT revoked RETURNING `+grantCols, id, owner, newHash, in, out, in == 0 && out == 0, list(scope.Nodes), list(scope.Models)))
+	// A reprice that names media prices replaces both (a nil one drops that modality); one that
+	// names none keeps them. The row is read and written in one transaction, so free is decided
+	// from the prices it is written with.
+	tx, err := p.db.Begin()
+	if err != nil {
+		return Grant{}, false, err
+	}
+	defer tx.Rollback()
+	cur, err := p.scanGrant(tx.QueryRow(`SELECT `+grantCols+` FROM rogerai.grants WHERE id=$1 AND owner=$2 AND NOT revoked FOR UPDATE`, id, owner))
 	if err == sql.ErrNoRows {
 		return Grant{}, false, nil
 	}
 	if err != nil {
+		return Grant{}, false, err
+	}
+	next := cur
+	next.PriceIn, next.PriceOut, next.Free, next.Self = in, out, false, false
+	if scope.Media != nil {
+		next.PriceImage, next.PriceVideo = copyPrice(scope.Media.Image), copyPrice(scope.Media.Video)
+	}
+	free := !next.Priced() && !next.HasMediaPrice()
+	g, err := p.scanGrant(tx.QueryRow(`UPDATE rogerai.grants SET secret_hash=$3,price_in=$4,price_out=$5,free=$6,gen=gen+1,
+		nodes=COALESCE($7::jsonb,nodes),models=COALESCE($8::jsonb,models),price_image=$9,price_video=$10
+		WHERE id=$1 AND owner=$2 AND NOT revoked RETURNING `+grantCols, id, owner, newHash, in, out, free,
+		list(scope.Nodes), list(scope.Models), next.PriceImage, next.PriceVideo))
+	if err == sql.ErrNoRows {
+		return Grant{}, false, nil
+	}
+	if err != nil {
+		return Grant{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Grant{}, false, err
 	}
 	return g, true, nil

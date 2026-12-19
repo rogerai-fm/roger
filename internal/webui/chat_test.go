@@ -328,7 +328,7 @@ func TestChatPickerOnlyOffersWhatIsOnline(t *testing.T) {
 		t.Error("a voice, search or one-job (per-model fold) band on the market feed must not be offered as chat")
 	}
 	// A search station answers on /v1/search and is priced per query: a chat turn to it can only fail.
-	if !strings.Contains(js, `chatIsVoice(modality) || modality === "search"`) {
+	if !strings.Contains(js, `chatIsVoice(m) || m === "search"`) { // m is the modality lowercased (RR11)
 		t.Error("search stations must be excluded from a CHAT picker on both sides")
 	}
 	if !strings.Contains(js, `modality === "tts" || modality === "stt"`) {

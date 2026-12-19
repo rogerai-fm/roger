@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -159,8 +161,51 @@ func TestShareModalityFlagRejectsUnknown(t *testing.T) {
 	captureShareConfig(t) // never reached, but keep the go-live seam'd
 
 	err := cmdShare(config{Broker: "https://b", User: "u"},
-		[]string{"m1", "--upstream", "http://127.0.0.1:1234/v1", "--modality", "video"})
+		[]string{"m1", "--upstream", "http://127.0.0.1:1234/v1", "--modality", "music"})
 	if err == nil || !strings.Contains(err.Error(), "modality") {
-		t.Fatalf("cmdShare(--modality video) = %v, want a modality-rejection error", err)
+		t.Fatalf("cmdShare(--modality music) = %v, want a modality-rejection error", err)
+	}
+}
+
+// Image and video are known modalities, but they are never shared with --modality: a media
+// share is the deliberate --media declaration with its own prices (node_share.feature), so the
+// flag refuses both and says so, before anything goes on air.
+func TestShareModalityFlagRefusesMedia(t *testing.T) {
+	for _, m := range []string{"image", "video"} {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		captureShareConfig(t)
+		err := cmdShare(config{Broker: "https://b", User: "u"},
+			[]string{"m1", "--upstream", "http://127.0.0.1:1234/v1", "--modality", m})
+		if err == nil || !strings.Contains(err.Error(), "--media") {
+			t.Fatalf("cmdShare(--modality %s) = %v, want a refusal that points at --media", m, err)
+		}
+	}
+}
+
+// On the auto-detect path (no --upstream) the media refusal comes first: no local scan runs
+// and nothing about a detected server is saved to the config (review finding 6, slice 1).
+func TestShareModalityMediaRefusedBeforeScan(t *testing.T) {
+	for _, m := range []string{"image", "video", "IMAGE"} {
+		dir := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", dir)
+		captureShareConfig(t)
+		scans := 0
+		origFull, origProbe := detectFull, detectProbeKey
+		detectFull = func(...string) ([]detect.Found, []string) {
+			scans++
+			return []detect.Found{{Name: "fake", BaseURL: "http://127.0.0.1:1/v1", Chat: "http://127.0.0.1:1/v1/chat/completions", Models: []string{"m1"}}}, nil
+		}
+		detectProbeKey = func(string, string) (detect.Found, detect.Status) { scans++; return detect.Found{}, detect.Unreachable }
+		err := cmdShare(config{Broker: "https://b", User: "u"}, []string{"m1", "--modality", m})
+		detectFull, detectProbeKey = origFull, origProbe
+		if err == nil || !strings.Contains(err.Error(), "--media") {
+			t.Fatalf("cmdShare(--modality %s, no --upstream) = %v, want a refusal that points at --media", m, err)
+		}
+		if scans != 0 {
+			t.Fatalf("--modality %s: the local scan ran %d time(s) before the refusal", m, scans)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, "rogerai", "config.json")); statErr == nil {
+			t.Fatalf("--modality %s: a refused share wrote the config", m)
+		}
 	}
 }

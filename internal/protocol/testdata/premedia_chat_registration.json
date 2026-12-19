@@ -1,0 +1,19 @@
+{
+  "node_id": "premedia-chat",
+  "pub_key": "00d05a1d1ea251396d557afbd4588b3c6d99dbeb972fed10a32562ea26dcdcfa",
+  "bridge_url": "",
+  "bridge_token": "tok",
+  "region": "us",
+  "hw": "fixture",
+  "offers": [
+    {
+      "model": "gpt-oss-20b",
+      "modality": "chat",
+      "price_in": 0.1,
+      "price_out": 0.4,
+      "ctx": 131072
+    }
+  ],
+  "ts": 1765238400,
+  "sig": "0d576eea3b90bc7bdf54d514311aa79599ce5dc78f3c6eaf0c914ff63033d8b8d7ea58d5621bd6960dd7256c4f7655dbd4db0e43b7c50b45f75e6e36c51e5308"
+}

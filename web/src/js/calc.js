@@ -27,6 +27,9 @@
   // A search station rides /market tagged modality "search". It is priced per query
   // and answers on /v1/search, so it is never a model on this page.
   function isSearch(o) { return !!o && o.modality === "search"; }
+  // SB10 (2026-12-13): only chat rows (or the older "text", or none from an older broker) are
+  // priced per token here; image, video, voice and search rows are not, so they never count.
+  function isListable(o) { var m = o && o.modality ? String(o.modality).toLowerCase() : ""; return m === "" || m === "chat" || m === "text"; }
   // Clamped to the input's OWN min/max. Without this the markup declared a 24-hour day
   // and a 100% ceiling that the arithmetic then ignored, so a typed 500% utilisation
   // computed happily and printed a number nobody could earn.
@@ -148,7 +151,7 @@
         var rows = (d && d.market) || [];
         var best = null, free = 0, sawOut = false;
         for (var i = 0; i < rows.length; i++) {
-          if (isSearch(rows[i])) continue; // a search station has no out-price; it is not a free model
+          if (isSearch(rows[i]) || !isListable(rows[i])) continue; // search, voice and media rows are not priced per token (SB10)
           var p = rows[i].min_out;
           if (typeof p !== "number") continue;
           sawOut = true;

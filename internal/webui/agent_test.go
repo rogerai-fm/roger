@@ -442,11 +442,14 @@ func TestLocalRowSkipsWhatCannotChat(t *testing.T) {
 		{Model: "voice", Modality: protocol.ModalityTTS, Upstream: "http://127.0.0.1:8095/v1/chat/completions"},
 		{Model: "whisper-1", Modality: protocol.ModalitySTT, Upstream: "http://127.0.0.1:8896/v1/chat/completions"},
 		{Model: "web-search", Modality: protocol.ModalitySearch, Upstream: "http://127.0.0.1:8888"},
+		{Model: "qwen/qwen-image-3", Modality: protocol.ModalityImage, Upstream: "http://127.0.0.1:8188"},
+		{Model: "alibaba/wan-3.0", Modality: protocol.ModalityVideo, Upstream: "http://127.0.0.1:8189"},
+		{Model: "tune", Modality: "music", Upstream: "http://127.0.0.1:8190"},
 		{Model: "orphan"}, // detected, but no server carries it
 		{Model: "grok-4.3", Upstream: "http://127.0.0.1:8645/v1/chat/completions"},
 	})
 	s := New(ctrl, Options{})
-	for _, bad := range []string{"voice", "whisper-1", "web-search", "orphan"} {
+	for _, bad := range []string{"voice", "whisper-1", "web-search", "qwen/qwen-image-3", "alibaba/wan-3.0", "tune", "orphan"} {
 		if _, ok := s.localRow(bad); ok {
 			t.Errorf("%q must not be routable as a chat model", bad)
 		}

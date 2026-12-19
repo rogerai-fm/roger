@@ -263,9 +263,14 @@
   // A search station rides the same feeds tagged modality "search". It is priced per query
   // and answers on /v1/search, so it is never a model on this page.
   function isSearch(o) { return !!o && o.modality === "search"; }
+  // SB10 (2026-12-13): a model on this page is chat (or the older "text", or no modality from
+  // an older broker); voice keeps its own roles. Image and video offers are priced per image
+  // and per second, never per token, so they are never listed here: an allow-list, like the
+  // broker's chat routing, so a kind this page does not know is left out too.
+  function isListable(o) { var m = o && o.modality ? String(o.modality).toLowerCase() : ""; return m === "" || m === "chat" || m === "text" || m === "tts" || m === "stt"; }
 
   function fromMarket(rows) {
-    return rows.filter(function (m) { return !isSearch(m); }).map(function (m) {
+    return rows.filter(function (m) { return !isSearch(m) && isListable(m); }).map(function (m) {
       var providers = +m.providers || 0;
       // counted APART but ON AIR: a curated-only band answers requests (same rule
       // as the /discover path below, which already got this right).
@@ -308,7 +313,7 @@
   function fromDiscover(offers) {
     var by = {};
     offers.forEach(function (o) {
-      if (!o || !o.model || isSearch(o)) return;
+      if (!o || !o.model || isSearch(o) || !isListable(o)) return;
       var b = by[o.model] || (by[o.model] = {
         model: o.model, live: 0, total: 0, minIn: Infinity, minOut: Infinity, priceTier: 0,
         tps: 0, ttft: Infinity, conf: false, free: false, ctx: 0, ctxEst: true,

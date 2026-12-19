@@ -78,9 +78,10 @@ func bandInteraction(offers []offer) string {
 	return client.FoldInteraction(ballots)
 }
 
-// chatPartner reports whether the band can be offered as a general chat partner: not a voice
-// and not a one-job (single_turn) model (market_listing_kinds.feature K9).
-func (b band) chatPartner() bool { return !b.isVoice() && !b.specialized }
+// chatPartner reports whether the band can be offered as a general chat partner: a chat band
+// (an allow-list, so voice, image, video and any kind this copy does not know are left out) that
+// is not a one-job (single_turn) model (market_listing_kinds.feature K9).
+func (b band) chatPartner() bool { return protocol.IsChatModality(b.modality) && !b.specialized }
 
 // specializedFootnote is one dim line under THE BAND naming the one-job models on air, which
 // the dial sets aside: they take one input of a fixed shape, not a conversation.

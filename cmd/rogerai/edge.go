@@ -56,7 +56,22 @@ func exitCode(err error) int {
 	if errors.As(err, &u) {
 		return 2
 	}
+	var d *mediaDetached // Ctrl-C left a media job running (cli_media.feature C4)
+	if errors.As(err, &d) || errors.Is(err, errMediaInterrupted) {
+		return 130
+	}
 	return 1
+}
+
+// printCommandError is main's one error line on stderr. A media command has already shown its
+// own error (a sentence, or JSON with --json) or its detach notice: those are not printed twice.
+func printCommandError(w io.Writer, err error) {
+	var r *mediaReported
+	var d *mediaDetached
+	if errors.As(err, &r) || errors.As(err, &d) {
+		return
+	}
+	fmt.Fprintln(w, "error:", err)
 }
 
 // --- the surface ----------------------------------------------------------

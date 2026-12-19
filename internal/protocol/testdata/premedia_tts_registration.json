@@ -1,0 +1,22 @@
+{
+  "node_id": "premedia-tts",
+  "pub_key": "00d05a1d1ea251396d557afbd4588b3c6d99dbeb972fed10a32562ea26dcdcfa",
+  "bridge_url": "",
+  "bridge_token": "tok",
+  "region": "us",
+  "hw": "fixture",
+  "offers": [
+    {
+      "model": "kokoro",
+      "modality": "tts",
+      "price_in": 15,
+      "price_out": 0,
+      "ctx": 0,
+      "name": "Heart",
+      "language": "en",
+      "voice": "af_heart"
+    }
+  ],
+  "ts": 1765238400,
+  "sig": "4319823bbb300594fc86e3055e971a95a95734b5141ca5feddc18ab4f999cd620803cd29629fb7df268d6c3b6701e33864ce7e7b7aefcde747d3b421ca620e09"
+}

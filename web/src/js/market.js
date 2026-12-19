@@ -174,6 +174,11 @@
   // A search station rides the same feeds tagged modality "search". It is priced per query
   // and answers on /v1/search, so it is never a model on this page.
   function isSearch(o) { return !!o && o.modality === "search"; }
+  // SB10 (2026-12-13): a model on this page is chat (or the older "text", or no modality from
+  // an older broker); voice keeps its own roles. Image and video offers are priced per image
+  // and per second, never per token, so they are never listed here: an allow-list, like the
+  // broker's chat routing, so a kind this page does not know is left out too.
+  function isListable(o) { var m = o && o.modality ? String(o.modality).toLowerCase() : ""; return m === "" || m === "chat" || m === "text" || m === "tts" || m === "stt"; }
 
   // Node test seam (mirrors dashboard.js): in a non-DOM runtime, export the pure
   // bits and skip all DOM/fetch below. The browser path runs exactly as before.
@@ -285,7 +290,7 @@
   function aggregate(offers) {
     var byModel = {};
     offers.forEach(function (o) {
-      if (!o || !o.model || isSearch(o)) return;
+      if (!o || !o.model || !isListable(o)) return;
       var k = o.model;
       var m = byModel[k] || (byModel[k] = {
         model: k, providers: 0, online: 0, tpsSum: 0, tpsN: 0,
@@ -346,7 +351,7 @@
   // equals the broker/CLI/TUI value, and surface ttft + success next to it so the
   // number is explainable.
   function fromMarket(rows) {
-    return rows.filter(function (m) { return !isSearch(m); }).map(function (m) {
+    return rows.filter(function (m) { return isListable(m); }).map(function (m) {
       var providers = +m.providers || 0;
       // curated proxies count toward "on air" (a request would succeed) but stay
       // COUNTED APART in the row - the 2026-09-02 regression: /market rows carry

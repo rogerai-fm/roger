@@ -116,7 +116,7 @@ func (s *mlkState) run(cmd string) error {
 
 // sections splits the output into section name -> body lines. A section header is a line that
 // is exactly an upper-case word, optionally followed by two spaces and a note.
-var mlkHeader = regexp.MustCompile(`^(MODELS|SPECIALIZED|VOICES|SEARCH|OTHER)\b`)
+var mlkHeader = regexp.MustCompile(`^(MODELS|SPECIALIZED|VOICES|SEARCH|IMAGES|VIDEOS|OTHER)\b`)
 
 func (s *mlkState) sections() (order []string, body map[string][]string) {
 	body = map[string][]string{}

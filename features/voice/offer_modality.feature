@@ -64,7 +64,7 @@ Feature: Voice/audio offers carry a modality and a truthful billing unit
       | text     | accepted |
       | tts      | accepted |
       | stt      | accepted |
-      | video    | rejected |
+      | music    | rejected |
       | speech   | rejected |
       | TTS      | rejected |
 

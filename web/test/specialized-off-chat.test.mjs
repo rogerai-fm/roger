@@ -22,7 +22,7 @@ function cut(name) {
 }
 
 function shelf(offers) {
-  const src = ["isOnline", "callsign", "capsOf", "looksEmbeddingOnly", "looksVision", "isSearch", "foldInteraction", "oneJobModels", "bandsFromOffers"].map(cut).join("\n");
+  const src = ["isOnline", "callsign", "capsOf", "looksEmbeddingOnly", "looksVision", "isSearch", "isListable", "foldInteraction", "oneJobModels", "bandsFromOffers"].map(cut).join("\n");
   const fn = new Function(src + "\nreturn bandsFromOffers;")();
   const bands = fn(offers);
   return (Array.isArray(bands) ? bands : Object.values(bands)).map((b) => b.model);

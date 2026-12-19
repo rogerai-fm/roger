@@ -79,9 +79,9 @@ Feature: The CLI lists models, voices and search stations apart
       And it does not say "no offers yet"
 
     Scenario: An unknown kind is never listed as a model
-      Given an offer "mystery" with modality "video"
+      Given an offer "mystery" with modality "music"
       When I run "roger search"
-      Then "mystery" is under "OTHER" with kind "video"
+      Then "mystery" is under "OTHER" with kind "music"
       And "mystery" is not under "MODELS"
 
     Scenario: An offer from an older broker with no modality is a model
@@ -126,7 +126,7 @@ Feature: The CLI lists models, voices and search stations apart
 
     Scenario: An unknown --kind is refused
       When I run "roger search --kind pictures"
-      Then the command fails with "--kind must be models, voices or search"
+      Then the command fails with "--kind must be models, voices, search, images or videos"
 
     Scenario: --json groups offers by kind
       When I run "roger search --json"

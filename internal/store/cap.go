@@ -137,6 +137,12 @@ func (m *Mem) HoldForCapped(user, requestID string, amount, monthlyCap float64, 
 func (m *Mem) HoldGuarded(user, requestID string, amount float64, g HoldGuard) (CappedHold, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.holdGuardedLocked(user, requestID, amount, g)
+}
+
+// holdGuardedLocked is HoldGuarded with m.mu held (the media job create places its hold inside
+// its own critical section).
+func (m *Mem) holdGuardedLocked(user, requestID string, amount float64, g HoldGuard) (CappedHold, error) {
 	var res CappedHold
 	if g.KeyID != "" && g.Key.USD > 0 && !g.Key.fits(m.keySpendLocked(g.KeyID, g.Key.From, g.Key.To), m.keyReservedLocked(g.KeyID, requestID), amount) {
 		return res, ErrKeyLimit

@@ -79,6 +79,41 @@
 #       Voice and search are billed in other units (characters, audio bytes, queries), so
 #       those requests pay the public price, and the add never lists a voice or search offer.
 #       Per-kind grant prices are a later spec.
+#   P22 (founder, 2026-12-10, Q6 and Q7) A grant may carry its own media prices: a price per
+#       megapixel for images and a price per second for video. An added grant with a price for
+#       the job's modality prices that image or video job at exactly that price, with no station
+#       minimum. A grant with no media price for the modality does not cover it, and the
+#       station's media price and minimum apply. A grant's chat price never prices media. A grant
+#       priced on media only does not cover chat. The media job and its receipt name the grant;
+#       the account that made the job still reads it. Media prices are held to the media
+#       ceilings, can only go down on an edit, and a new media modality is a reprice (P17).
+#       Built in cmd/rogerai-broker (media_grant_media_price_test.go covers each scenario of the
+#       P22 rule below. Founder confirmed P22 as written on 2026-12-11. The two scenarios that
+#       only make and edit a grant run in the kg5 harness; the ones that need an image or video
+#       job stay @later until the kg5 harness drives media jobs). Video rows added 2026-12-12 (V0):
+#       a price_per_second holds the price times the requested seconds and charges the price times
+#       the billable seconds (M3), with no station minimum.
+#   P23 (founder, 2026-12-11) A grant's usage counts credits spent, chat and media together, and
+#       a grant may carry a daily and a monthly cap in credits. A media job counts against the
+#       grant that priced it (or the grant key that made it) as the credits it was charged. A
+#       grant at any of its caps gives no price, media included. Token caps still count chat
+#       tokens only. Built in cmd/rogerai-broker (grant_credits_test.go covers each scenario of
+#       the P23 rule below; tagged @later until the kg5 harness drives media jobs and credit caps).
+#   P24 (merge fix, founder approved 2026-12-12) Media prices and credit caps stay dark until
+#       media registrations are on (ROGERAI_MEDIA_REGISTRATIONS=1). While they are off, a create,
+#       edit or reprice carrying price_per_mp, price_per_second, daily_credit_cap or
+#       monthly_credit_cap is refused with 400 "Media prices and credit caps are not available
+#       yet." and nothing is stored, so a grant made while media is off works exactly as on main.
+#       Clearing stays open (founder ruling 2026-12-12, review of 182050c9c..90f4b2ce3): any of
+#       those fields set to 0 or null is allowed while media is off; only a positive value is
+#       refused. On an edit, null clears a media price (no price) and 0 or null clears a credit
+#       cap; 0 lowers a media price the grant has to 0. A 0 or null on a create or a reprice never
+#       adds a media price the grant did not have. A grant that still carries a media price, even
+#       0, stays a paid key and is never marked free; an edit that marks it free and clears every
+#       media price in the same body works.
+#       A credit cap stored while media was on is not enforced while media is off, so it can never
+#       refuse chat. Built in cmd/rogerai-broker (priced_grants_p24_bdd_test.go). The P22 and P23
+#       rules run with media registrations on.
 #   P17 (founder, 2026-11-23, "do the recommendation") A priced grant never reaches further than
 #       what the caller was shown. Adding stations or models to a priced grant is a reprice with
 #       a new secret, like a raise. Narrowing applies at once. A free grant may still be widened
@@ -698,6 +733,238 @@ Feature: Priced grants are paid by the person using them
       Given olive made a grant "friends" at $0.05 per 1M output tokens
       When any request uses "friends"
       Then olive's wallet is never the payer
+
+  # ---------------------------------------------------------------------------------------
+  # A grant's own media prices (P22, founder 2026-12-10)
+  # ---------------------------------------------------------------------------------------
+
+  Rule: A grant's own media price prices image and video jobs (P22)
+
+    Background:
+      Given media registrations are on
+
+    Scenario: An owner makes a grant with media prices
+      When olive makes a grant "club" at $0.50 per 1M output tokens, $0.004 per megapixel and $0.02 per second
+      Then the grant shows $0.004 per megapixel and $0.02 per second
+      And a grant price per megapixel above the image ceiling is refused
+      And a grant price per second above the video ceiling is refused
+      And a negative media price is refused
+
+    @later
+    Scenario: An added grant with an image price prices an image job exactly
+      Given olive's "olive-box" serves the image model "qwen/qwen-image-3" at 0.01 per megapixel with a minimum of 0.005
+      And olive made a grant "club" at $0.004 per megapixel
+      When frank adds the "club" secret to his account
+      Then the reply lists the image station and its public price per megapixel
+      When frank makes a 1024x1024 image
+      Then frank is held and charged $0.004 per megapixel from his own wallet, with no minimum
+      And the job and its receipt name the grant "club"
+      And frank can read his job
+
+    @later
+    Scenario: A grant with no image price leaves the station price
+      Given olive made a grant "friends" at $0.05 per 1M output tokens
+      And frank added the "friends" secret to his account
+      When frank makes an image on olive's image station
+      Then frank pays the station's price and minimum
+      And the job names no grant
+
+    @later
+    Scenario: An image price never prices video
+      Given olive made a grant "pics" at $0.004 per megapixel
+      And frank added the "pics" secret to his account
+      When frank makes a video on olive's video station
+      Then frank pays the station's video price
+
+    @later
+    Scenario: A grant priced on media only is not a free key and does not cover chat
+      Given olive made a grant "pics" at $0.004 per megapixel and no chat price
+      When a request arrives with its secret as the API key
+      Then it is refused as a priced grant
+      When frank adds the "pics" secret to his account
+      Then the reply lists the image station and not the chat station
+
+    @later
+    Scenario: An added grant with a video price prices a video job exactly
+      Given olive's "olive-box" serves the video model "acme/video-1" at 720p for 0.14 per second with a minimum of 0.50 per clip
+      And olive made a grant "club" at $0.05 per second
+      When frank adds the "club" secret to his account
+      Then the reply lists the video station and its public price per second
+      When frank makes a 3 second video
+      Then frank is held $0.15 from his own wallet, the grant price times the requested seconds, with no minimum
+      And the job and its receipt name the grant "club"
+
+    @later
+    Scenario Outline: A grant-priced video job is charged on its billable seconds
+      Given olive made a grant "club" at $0.05 per second and frank added it
+      When frank's 5 second video job on "olive-box" delivers a file measuring <measured_ms> milliseconds
+      Then frank is charged <charge>
+      And the grant "club" shows <charge> credits spent today
+
+      Examples:
+        | measured_ms | charge |
+        | 5041        | 0.25   |
+        | 4500        | 0.25   |
+        | 4000        | 0.20   |
+
+    @later
+    Scenario: A video price never prices an image
+      Given olive made a grant "clips" at $0.05 per second
+      And frank added the "clips" secret to his account
+      When frank makes an image on olive's image station
+      Then frank pays the station's image price and minimum
+
+    Scenario: A media price can go down on the same secret, and up only by a reprice
+      Given olive made a grant "club" at $0.004 per megapixel
+      When olive lowers its price to $0.003 per megapixel
+      Then the secret is unchanged
+      When olive raises its price to $0.005 per megapixel by an edit
+      Then the edit is refused, naming reprice
+      When olive adds a video price by an edit
+      Then the edit is refused, naming reprice
+
+  # ---------------------------------------------------------------------------------------
+  # A grant's spend in credits (P23, founder 2026-12-11)
+  # ---------------------------------------------------------------------------------------
+
+  Rule: A grant counts what it spends in credits, chat and media together (P23)
+
+    Background:
+      Given media registrations are on
+
+    @later
+    Scenario: A media job counts against the grant that priced it
+      Given olive's "olive-box" serves the image model "qwen/qwen-image-3"
+      And olive made a grant "club" at $0.004 per megapixel
+      And frank added the "club" secret to his account
+      When frank makes a 1000x1000 image and fetches it
+      Then the grant "club" shows 0.004 credits spent today and this month
+      And it shows no tokens spent
+
+    @later
+    Scenario: Chat spend counts in credits too
+      Given olive made a grant "friends" at $0.05 per 1M output tokens
+      And frank added the "friends" secret to his account
+      When frank is charged for a chat request on "olive-box"
+      Then the grant "friends" shows that charge as credits spent today
+
+    @later
+    Scenario: A grant at its daily credit cap gives no price
+      Given olive made a grant "club" at $0.004 per megapixel with a daily credit cap of 0.004
+      And frank added the "club" secret to his account
+      And frank made a 1000x1000 image and fetched it
+      When frank makes another image on olive's image station
+      Then frank pays the station's price and minimum
+      And the job names no grant
+
+    @later
+    Scenario: A credit cap can go up or down on the same secret
+      Given olive made a grant "club" with a daily credit cap of 2.5
+      When olive changes the daily credit cap to 5
+      Then the secret is unchanged
+      And a negative or unreadable credit cap is refused
+
+  # ---------------------------------------------------------------------------------------
+  # Media prices and credit caps stay dark until media is on (P24, merge fix 2026-12-12)
+  # ---------------------------------------------------------------------------------------
+
+  Rule: Media prices and credit caps stay dark until media registrations are on (P24)
+
+    Background:
+      Given media registrations are off
+
+    Scenario Outline: An owner cannot set a media price or a credit cap while media is off
+      Given olive made a grant "friends" at $0.05 per 1M output tokens
+      When olive <does> "<grant>" with <field> set to 0.004
+      Then it is refused with 400 "Media prices and credit caps are not available yet."
+      And no grant of olive's carries a media price or a credit cap
+
+      Examples:
+        | does          | grant   | field              |
+        | makes a grant | club    | price_per_mp       |
+        | makes a grant | club    | price_per_second   |
+        | makes a grant | club    | daily_credit_cap   |
+        | makes a grant | club    | monthly_credit_cap |
+        | edits         | friends | price_per_mp       |
+        | edits         | friends | price_per_second   |
+        | edits         | friends | daily_credit_cap   |
+        | edits         | friends | monthly_credit_cap |
+        | reprices      | friends | price_per_mp       |
+        | reprices      | friends | price_per_second   |
+        | reprices      | friends | daily_credit_cap   |
+        | reprices      | friends | monthly_credit_cap |
+
+    Scenario Outline: An owner can clear a media price or a credit cap while media is off
+      Given a grant "legacy" made while media was on, at $0.004 per megapixel and $0.02 per second, with daily and monthly credit caps of 5
+      When olive edits "legacy" with <field> set to <value>
+      Then the edit is accepted
+      And "legacy" now has <after>
+
+      Examples:
+        | field              | value | after                  |
+        | price_per_mp       | 0     | an image price of 0    |
+        | price_per_mp       | null  | no image price         |
+        | price_per_second   | 0     | a video price of 0     |
+        | price_per_second   | null  | no video price         |
+        | daily_credit_cap   | 0     | no daily credit cap    |
+        | daily_credit_cap   | null  | no daily credit cap    |
+        | monthly_credit_cap | 0     | no monthly credit cap  |
+        | monthly_credit_cap | null  | no monthly credit cap  |
+
+    Scenario Outline: A positive media price or credit cap is refused while media is off, even a lower one
+      Given a grant "legacy" made while media was on, at $0.004 per megapixel and $0.02 per second, with daily and monthly credit caps of 5
+      When olive edits "legacy" with <field> set to <value>
+      Then it is refused with 400 "Media prices and credit caps are not available yet."
+      And "legacy" still has its media prices and credit caps
+
+      Examples:
+        | field              | value |
+        | price_per_mp       | 0.003 |
+        | price_per_second   | 0.01  |
+        | daily_credit_cap   | 1     |
+        | monthly_credit_cap | 1     |
+
+    Scenario Outline: A create with a media price or credit cap of 0 or null stores none
+      When olive makes a grant "club" with <field> set to <value>
+      Then the edit is accepted
+      And no grant of olive's carries a media price or a credit cap
+
+      Examples:
+        | field              | value |
+        | price_per_mp       | 0     |
+        | price_per_mp       | null  |
+        | price_per_second   | 0     |
+        | daily_credit_cap   | 0     |
+        | monthly_credit_cap | null  |
+
+    Scenario: Marking a grant free works when the same edit clears its media prices
+      Given a grant "legacy" made while media was on, at $0.004 per megapixel and $0.02 per second, with daily and monthly credit caps of 5
+      When olive edits "legacy" with free true and price_per_mp, price_per_second, daily_credit_cap and monthly_credit_cap set to null
+      Then the edit is accepted
+      And "legacy" is free and carries no media price or credit cap
+
+    Scenario Outline: A grant that still carries a media price stays a paid key
+      Given a grant "legacy" made while media was on, at $0.004 per megapixel and $0.02 per second, with daily and monthly credit caps of 5
+      When olive edits "legacy" with free true and <cleared> set to <value>
+      Then it is refused with 400 "a grant is free or priced, not both"
+      And "legacy" still has its media prices and credit caps
+
+      Examples:
+        | cleared                         | value |
+        | nothing                         | null  |
+        | price_per_mp                    | null  |
+        | price_per_mp and price_per_second | 0   |
+        | daily_credit_cap                | 0     |
+
+    Scenario Outline: A credit cap stored while media was on never refuses chat while media is off
+      Given a free grant made while media was on, with a <period> credit cap it has reached
+      When a request arrives with its secret as the API key
+      Then the request is served and nobody is charged
+
+      Examples:
+        | period  |
+        | daily   |
+        | monthly |
 
   # ---------------------------------------------------------------------------------------
   # Grants that exist before this change

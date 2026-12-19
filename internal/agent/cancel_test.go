@@ -151,7 +151,7 @@ func (s *agentCancelState) startAgent() {
 	cfg := Config{Broker: s.broker.srv.URL, Upstream: s.upstream.URL, NodeID: "n-1", Model: "qwen3-32b"}
 	reg := protocol.NodeRegistration{NodeID: "n-1", BridgeToken: "tok"}
 	s.sess = &Session{cfg: cfg, stop: make(chan struct{}), rereg: newReregistrar(cfg.Broker, reg, priv)}
-	go pollLoop(cfg, protocol.ModelOffer{Model: cfg.Model}, priv, s.sess)
+	go pollLoop(cfg, protocol.ModelOffer{Model: cfg.Model}, priv, s.sess, false)
 	go cancelLoop(cfg, s.sess)
 }
 

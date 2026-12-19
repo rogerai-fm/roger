@@ -829,8 +829,13 @@
   // A search station answers on /v1/search and is priced per query, so it cannot chat either.
   // A one-job model (interaction "single_turn") takes one input of a fixed shape, not a
   // conversation, so it is not offered as a chat partner (market_listing_kinds.feature K9).
+  // Beyond those, only chat talks: an allow-list, as the broker routes chat. An image or video
+  // station, or a kind this console does not know yet, is never a chat partner (no modality, or
+  // the older "text", is chat from an older broker). media_discovery.feature, fix list 2026-12-13.
   function chatCannotTalk(modality, interaction) {
-    return chatIsVoice(modality) || modality === "search" || interaction === "single_turn";
+    var m = String(modality || "").trim().toLowerCase(); // as the broker reads it (RR11)
+    return chatIsVoice(m) || m === "search" || interaction === "single_turn" ||
+      !(m === "" || m === "chat" || m === "text");
   }
 
   // A local row carries its interaction under declared (the operator) or inferred

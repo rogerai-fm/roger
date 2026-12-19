@@ -166,6 +166,8 @@ func grantEditFlags(verb, usage string, args []string) (string, client.RepriceOp
 	priceIn := fs.String("price-in", "", "$/1M input tokens")
 	nodes := fs.String("nodes", "", "the stations it covers (comma-separated)")
 	models := fs.String("models", "", "the models it covers (comma-separated)")
+	perMP := fs.String("price-per-mp", "", "$ per megapixel for images")
+	perSecond := fs.String("price-per-second", "", "$ per second for video")
 	yes := fs.Bool("yes", false, "do not ask first")
 	fs.Usage = func() { fmt.Print(usage) }
 	ref, rest := "", args
@@ -185,7 +187,7 @@ func grantEditFlags(verb, usage string, args []string) (string, client.RepriceOp
 	for _, p := range []struct {
 		raw string
 		dst **float64
-	}{{*priceOut, &o.PriceOut}, {*priceIn, &o.PriceIn}} {
+	}{{*priceOut, &o.PriceOut}, {*priceIn, &o.PriceIn}, {*perMP, &o.PricePerMP}, {*perSecond, &o.PricePerSecond}} {
 		if p.raw == "" {
 			continue
 		}
@@ -206,14 +208,14 @@ func grantEditFlags(verb, usage string, args []string) (string, client.RepriceOp
 	return ref, o, *yes, nil
 }
 
-const grantRepriceUsage = `roger grant reprice <name|id> --price-out <P> [--price-in <P>] [--nodes a,b] [--models m] [--yes]
+const grantRepriceUsage = `roger grant reprice <name|id> [--price-out <P>] [--price-in <P>] [--price-per-mp <P>] [--price-per-second <P>] [--nodes a,b] [--models m] [--yes]
 
 A reprice issues a NEW secret and ends the old one. Everyone who added the grant is on the
 public price until they add the new secret, which shows them the new price first.
 A price cut does not need this: ` + "`roger grant set`" + ` keeps the same secret.
 `
 
-const grantSetUsage = `roger grant set <name|id> [--price-out <P>] [--price-in <P>] [--nodes a,b] [--models m]
+const grantSetUsage = `roger grant set <name|id> [--price-out <P>] [--price-in <P>] [--price-per-mp <P>] [--price-per-second <P>] [--nodes a,b] [--models m]
 
 Edits a grant you made and keeps its secret. A price cut and fewer stations or models apply
 at once. A higher price, or more stations or models on a priced grant, needs a new secret:
@@ -225,27 +227,22 @@ func cmdGrantReprice(cfg config, args []string) error {
 	if err != nil {
 		return err
 	}
-	if o.PriceIn == nil && o.PriceOut == nil {
+	if o.PriceIn == nil && o.PriceOut == nil && o.PricePerMP == nil && o.PricePerSecond == nil {
 		return errors.New(client.MsgRepriceNoPrice)
 	}
 	if !signedInHere() {
 		return client.ErrNotSignedIn
 	}
-	id, name, curIn, curOut, err := client.GrantCurrentPrice(cfg.Broker, ref)
+	plan, err := client.GrantRepricePlan(cfg.Broker, ref, o)
 	if err != nil {
 		return err
 	}
-	newIn, newOut := curIn, curOut
-	if o.PriceIn != nil {
-		newIn = *o.PriceIn
+	id, name, newIn, newOut := plan.ID, plan.Name, plan.PriceIn, plan.PriceOut
+	if plan.Cut {
+		return fmt.Errorf("%v - %s", client.ErrGrantCut, grantCutHowOpts(name, o))
 	}
-	if o.PriceOut != nil {
-		newOut = *o.PriceOut
-	}
-	if o.Nodes == nil && o.Models == nil && newIn <= curIn && newOut <= curOut && (newIn < curIn || newOut < curOut) {
-		return fmt.Errorf("%v - %s", client.ErrGrantCut, grantCutHow(name, newIn, newOut))
-	}
-	if !yes && !askYes(fmt.Sprintf("reprice %q to %s? The old secret stops working, and everyone who added it goes back to the public price until they add the new one. [y/N] ", name, grantPriceWords(newIn, newOut))) {
+	words := grantPriceWords(newIn, newOut) + mediaPriceWords(o)
+	if !yes && !askYes(fmt.Sprintf("reprice %q to %s? The old secret stops working, and everyone who added it goes back to the public price until they add the new one. [y/N] ", name, words)) {
 		fmt.Println("nothing changed.")
 		return nil
 	}
@@ -253,7 +250,7 @@ func cmdGrantReprice(cfg config, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("repriced %q to %s. The new secret, shown once:\n\n  %s\n\n", res.Name, grantPriceWords(newIn, newOut), res.Secret)
+	fmt.Printf("repriced %q to %s. The new secret, shown once:\n\n  %s\n\n", res.Name, words, res.Secret)
 	fmt.Println("the old secret has stopped working.")
 	switch res.Dropped {
 	case 0:
@@ -272,6 +269,32 @@ func askYes(q string) bool {
 	line, _ := bufio.NewReader(grantIn).ReadString('\n')
 	a := strings.ToLower(strings.TrimSpace(line))
 	return a == "y" || a == "yes"
+}
+
+// grantCutHowOpts is how to make the cut these options state, which keeps the same secret.
+func grantCutHowOpts(name string, o client.RepriceOpts) string {
+	var flags []string
+	for _, f := range []struct {
+		flag string
+		v    *float64
+	}{{"--price-out", o.PriceOut}, {"--price-in", o.PriceIn}, {"--price-per-mp", o.PricePerMP}, {"--price-per-second", o.PricePerSecond}} {
+		if f.v != nil {
+			flags = append(flags, f.flag+" "+fmtPrice(*f.v))
+		}
+	}
+	return "`roger grant set " + name + " " + strings.Join(flags, " ") + "` lowers it at once"
+}
+
+// mediaPriceWords is the media prices the options state, in words, after the chat price.
+func mediaPriceWords(o client.RepriceOpts) string {
+	s := ""
+	if o.PricePerMP != nil {
+		s += ", $" + fmtPrice(*o.PricePerMP) + " per megapixel"
+	}
+	if o.PricePerSecond != nil {
+		s += ", $" + fmtPrice(*o.PricePerSecond) + " per second"
+	}
+	return s
 }
 
 // grantCutHow is how to make a price cut, which keeps the same secret.

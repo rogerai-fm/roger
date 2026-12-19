@@ -20,6 +20,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"reflect"
 	"rogerai.fm/roger/v7/internal/lanmode"
@@ -192,9 +193,16 @@ type config struct {
 	// (features/lan/trust_and_honesty.feature).
 	LanTrustNoted bool `json:"lan_trust_noted,omitempty"`
 
+	// Media is each model's saved media declaration (`roger share <model> --media ...`,
+	// features/media/node_share.feature S4): restarts keep it; --media none removes it.
+	Media map[string]MediaDecl `json:"share_media,omitempty"`
+
 	// lan is THIS process's decided mode (never persisted): run() decides it once from flag,
 	// environment and config, and every surface reads this one answer.
 	lan lanmode.Mode
+	// mediaTextSide marks the text side of a text-and-media share, which shareMedia hands to
+	// the ordinary share path once the media side is up (never persisted).
+	mediaTextSide bool
 }
 
 // SharePrice is a per-model price + time-of-use schedule the in-TUI pricing editor
@@ -1109,7 +1117,7 @@ func main() {
 		return
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		printCommandError(os.Stderr, err)
 		// 2 for a usage mistake, 1 for a real failure - so a script can tell the two
 		// apart, and tell both from an empty-but-working answer (0).
 		os.Exit(exitCode(err))
@@ -1317,6 +1325,18 @@ func dispatch(cfg config, args []string) error {
 		return cmdVoices(cfg, args[1:])
 	case "share":
 		return cmdShare(cfg, args[1:])
+	case "image":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return cmdImage(cfg, args[1:], defaultMediaIO(cfg, ctx))
+	case "video":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return cmdVideo(cfg, args[1:], defaultMediaIO(cfg, ctx))
+	case "media":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return cmdMedia(cfg, args[1:], defaultMediaIO(cfg, ctx))
 	case "perms", "permissions":
 		return cmdPerms(cfg, args[1:])
 	case "limits":
@@ -1492,6 +1512,19 @@ func cmdShare(cfg config, args []string) error {
 	// A search station needs an engine, which only --search sets (market_listing_kinds K10).
 	if modalityArgIs(args, protocol.ModalitySearch) {
 		return errors.New("a search station needs an engine: use --search <engine> (brave, searxng or native), not --modality search")
+	}
+	// Media is never a --modality: it is the deliberate --media declaration with its own prices
+	// (features/media/node_share.feature). Refused up front, like search, so the auto-detect
+	// path never scans this machine or remembers a server for a share that cannot happen.
+	for _, m := range []string{protocol.ModalityImage, protocol.ModalityVideo} {
+		if modalityArgIs(args, m) {
+			return mediaModalityRefusal(m)
+		}
+	}
+	// `roger share <model> --media ...` declares generated media with its own prices, and a
+	// model with a saved media declaration restarts through the same path (share_media.go).
+	if !cfg.mediaTextSide && wantsMediaShare(cfg, args) {
+		return shareMedia(cfg, args, defaultMediaShareIO())
 	}
 	// `roger share --search <engine>` puts a search engine on the market: its own small path
 	// (no model detection, no context window), the same command (share_search.go).
@@ -1794,7 +1827,11 @@ func cmdShare(cfg config, args []string) error {
 	// chat server into tts. Empty = leave as-is.
 	if *modality != "" {
 		if !(protocol.ModelOffer{Modality: *modality}).ValidModality() {
-			return fmt.Errorf("bad --modality %q, want tts or stt (or chat)", *modality)
+			return fmt.Errorf("bad --modality %q: --modality accepts tts, stt and search (chat is the default); generated media is declared with --media", *modality)
+		}
+		// Backstop for a spelling modalityArgIs did not catch up front.
+		if protocol.IsMedia(*modality) {
+			return mediaModalityRefusal(*modality)
 		}
 		if explicitUpstream {
 			foundModality = *modality
@@ -2938,6 +2975,12 @@ env: ROGER_BROKER, ROGER_USER override config (%s)
 var towerPlatform = func() string { return towercli.Platform }
 
 // modalityArgIs reports whether args carry --modality <want> (or -modality, or the = form).
+// mediaModalityRefusal is the one message for `--modality image|video`.
+func mediaModalityRefusal(m string) error {
+	m = strings.ToLower(m)
+	return fmt.Errorf("--modality %s is refused: to serve generated media, use --media %s with its prices", m, m)
+}
+
 func modalityArgIs(args []string, want string) bool {
 	for i, a := range args {
 		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
@@ -2964,6 +3007,7 @@ func cmdMarketList(verb, broker string, args []string) error {
 		opt.Kind = "models"
 	}
 	var words []string
+	modality := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, val, eq := strings.Cut(strings.TrimLeft(a, "-"), "=")
@@ -2972,6 +3016,20 @@ func cmdMarketList(verb, broker string, args []string) error {
 			words = append(words, a)
 		case name == "json":
 			opt.JSON = true
+		case name == "modality":
+			// --modality image|video lists the media stations (docs/media-api.md L3); chat is the
+			// plain listing.
+			if !eq {
+				if i+1 >= len(args) {
+					return client.ErrBadModality
+				}
+				i++
+				val = args[i]
+			}
+			modality = strings.TrimSpace(val)
+			if modality != "chat" && modality != "image" && modality != "video" {
+				return client.ErrBadModality
+			}
 		case name == "kind":
 			if !eq {
 				if i+1 >= len(args) {
@@ -2980,17 +3038,26 @@ func cmdMarketList(verb, broker string, args []string) error {
 				i++
 				val = args[i]
 			}
-			opt.Kind = strings.ToLower(strings.TrimSpace(val))
+			k := strings.ToLower(strings.TrimSpace(val))
+			// --kind images|videos is the media listing, the same as --modality image|video (C9).
+			if m, ok := map[string]string{"images": "image", "videos": "video"}[k]; ok {
+				modality = m
+				break
+			}
+			opt.Kind = k
 			if !client.ValidListKind(opt.Kind) || opt.Kind == "" {
 				return client.ErrBadKind
 			}
 		default:
 			// The listing ignored every argument before, so a script's stray flag is noted, not fatal.
-			fmt.Fprintf(os.Stderr, "roger %s: ignoring %s (flags: --kind models|voices|search, --json)\n", verb, a)
+			fmt.Fprintf(os.Stderr, "roger %s: ignoring %s (flags: --kind models|voices|search|images|videos, --modality chat|image|video, --json)\n", verb, a)
 		}
 	}
 	if len(words) > 0 && !opt.JSON {
 		fmt.Printf("roger %s lists the market; to search the web, send POST /v1/search (docs/search-api.md)\n\n", verb)
+	}
+	if modality == "image" || modality == "video" {
+		return client.MediaMarket(broker, modality, opt.JSON, os.Stdout)
 	}
 	return client.Market(broker, opt)
 }

@@ -180,7 +180,8 @@ func (t *Taxonomy) normalize(modality string) {
 	// on a re-normalize, where the derived category is already set.
 	voice := modality == ModalityTTS || modality == ModalitySTT
 	search := modality == ModalitySearch
-	if (t.Category == "" || voice || search) && len(t.Tags) == 0 && t.Tuning == "" && t.BaseModel == "" &&
+	media := IsMedia(modality)
+	if (t.Category == "" || voice || search || media) && len(t.Tags) == 0 && t.Tuning == "" && t.BaseModel == "" &&
 		t.ContentPolicy == "" && t.License == "" {
 		t.TaxonomySource = ""
 	} else if src := normWord(t.TaxonomySource); src == SourceInferred {
@@ -193,7 +194,13 @@ func (t *Taxonomy) normalize(modality string) {
 		t.Category, t.Subcategory = "audio", modality
 	} else if search {
 		t.Category, t.Subcategory = "retrieval", ModalitySearch
-	} else if t.Subcategory == ModalityTTS || t.Subcategory == ModalitySTT || t.Subcategory == ModalitySearch {
+	} else if media {
+		// generation/<modality>, derived like a voice or search category, never claimed (P6).
+		t.Category, t.Subcategory = "generation", modality
+	} else if t.Subcategory == ModalityTTS || t.Subcategory == ModalitySTT || t.Subcategory == ModalitySearch ||
+		t.Subcategory == ModalityImage || t.Subcategory == ModalityVideo {
+		// A derived subcategory is never a claim: generation/image and generation/video belong
+		// to media offers only (docs/media-api.md P6, founder ruling 2026-12-09).
 		t.Subcategory = ""
 	}
 }

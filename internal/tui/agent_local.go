@@ -77,8 +77,8 @@ func (m model) localAgentRows() []agentPickerRow {
 		if r.model == "" || seen[r.model] || r.upstream == "" {
 			continue
 		}
-		if r.modality == protocol.ModalityTTS || r.modality == protocol.ModalitySTT || r.modality == protocol.ModalitySearch {
-			continue // a voice model or a search share cannot run a tool-use loop
+		if !protocol.IsChatModality(r.modality) {
+			continue // only a chat model can run a tool-use loop (not voice, search, image or video)
 		}
 		seen[r.model] = true
 		out = append(out, agentPickerRow{
@@ -93,8 +93,9 @@ func (m model) localAgentRows() []agentPickerRow {
 				continue
 			}
 			// Default (missing) modality is chat - detect only fills the map for models it
-			// classified, so an unlabelled model is an ordinary chat model.
-			if md := f.Modality[mdl]; md == protocol.ModalityTTS || md == protocol.ModalitySTT {
+			// classified, so an unlabelled model is an ordinary chat model. Only chat can run
+			// a tool-use loop: voice, search, image and video never reach the picker.
+			if !protocol.IsChatModality(f.Modality[mdl]) {
 				continue
 			}
 			seen[mdl] = true

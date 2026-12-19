@@ -31,11 +31,13 @@ const (
 	kindSpecialized = "specialized"
 	kindVoices      = "voices"
 	kindSearch      = "search"
+	kindImages      = "images" // SB10: image offers, priced per megapixel
+	kindVideos      = "videos" // SB10: video offers, priced per second
 	kindOther       = "other"
 )
 
 // ErrBadKind is the refusal for an unknown --kind.
-var ErrBadKind = errors.New("--kind must be models, voices or search")
+var ErrBadKind = errors.New("--kind must be models, voices, search, images or videos")
 
 // ValidListKind reports whether k is a kind --kind accepts ("" means every kind).
 func ValidListKind(k string) bool {
@@ -68,7 +70,14 @@ type listOffer struct {
 	Input        struct {
 		Example string `json:"example"`
 	} `json:"input"`
-	Raw json.RawMessage `json:"-"`
+	// Media (SB10): PriceOut is per 1,000,000 megapixels or seconds, like the offer's.
+	Sizes       []string        `json:"sizes"`
+	Resolution  string          `json:"resolution"`
+	Audio       bool            `json:"audio"`
+	MaxSeconds  int             `json:"max_seconds"`
+	MinPerImage float64         `json:"min_per_image"`
+	MinPerClip  float64         `json:"min_per_clip"`
+	Raw         json.RawMessage `json:"-"`
 }
 
 // searchStation is one GET /search/stations row.
@@ -96,6 +105,10 @@ func ListKind(modality, interaction string) string {
 		return kindVoices
 	case protocol.ModalitySearch:
 		return kindSearch
+	case protocol.ModalityImage:
+		return kindImages
+	case protocol.ModalityVideo:
+		return kindVideos
 	}
 	return kindOther
 }
@@ -203,6 +216,14 @@ func Market(broker string, opt ListOptions) error {
 		gap()
 		printSearch(stations)
 	}
+	if want(kindImages) && len(groups[kindImages]) > 0 {
+		gap()
+		printImages(groups[kindImages])
+	}
+	if want(kindVideos) && len(groups[kindVideos]) > 0 {
+		gap()
+		printVideos(groups[kindVideos])
+	}
 	if want(kindOther) && len(groups[kindOther]) > 0 {
 		gap()
 		printOther(groups[kindOther])
@@ -236,7 +257,7 @@ func searchStations(broker string, feed []listOffer) []searchStation {
 
 func printListJSON(groups map[string][]listOffer, stations []searchStation, want func(string) bool) error {
 	out := map[string]any{}
-	for _, k := range []string{kindModels, kindSpecialized, kindVoices, kindOther} {
+	for _, k := range []string{kindModels, kindSpecialized, kindVoices, kindImages, kindVideos, kindOther} {
 		rows := []json.RawMessage{}
 		if want(k) {
 			for _, o := range groups[k] {
@@ -357,6 +378,39 @@ func printSearch(rows []searchStation) {
 			id = s.Model
 		}
 		fmt.Println(strings.TrimRight(fmt.Sprintf("%-26s %-8s %-13s %-11s %s", id, s.Engine, p, s.OperatorStatus, s.Scope), " "))
+	}
+}
+
+// printImages lists image offers priced per megapixel with a minimum per image (SB10): never per
+// token, and never as chat.
+func printImages(rows []listOffer) {
+	fmt.Println("IMAGES  priced per megapixel, with a minimum per image (roger image)")
+	fmt.Printf("%-8s %-24s %-9s %-10s %-7s %s\n", "STATUS", "MODEL", "$/MP", "MIN/IMAGE", "NODE", "SIZES")
+	for _, o := range rows {
+		status := glyphOnAir
+		if !o.Online {
+			status = glyphOffAir
+		}
+		fmt.Println(strings.TrimRight(fmt.Sprintf("%-8s %-24s %-9s %-10s %-7s %s", status, o.Model, price(o.PriceOut/1e6),
+			price(o.MinPerImage), o.NodeID, strings.Join(o.Sizes, ",")), " "))
+	}
+}
+
+// printVideos lists video offers priced per second with a minimum per clip (SB10).
+func printVideos(rows []listOffer) {
+	fmt.Println("VIDEOS  priced per second, with a minimum per clip (roger video)")
+	fmt.Printf("%-8s %-24s %-6s %-7s %-9s %-9s %-7s %s\n", "STATUS", "MODEL", "TIER", "SOUND", "$/SECOND", "MIN/CLIP", "MAX S", "NODE")
+	for _, o := range rows {
+		status := glyphOnAir
+		if !o.Online {
+			status = glyphOffAir
+		}
+		sound := "silent"
+		if o.Audio {
+			sound = "sound"
+		}
+		fmt.Println(strings.TrimRight(fmt.Sprintf("%-8s %-24s %-6s %-7s %-9s %-9s %-7d %s", status, o.Model, o.Resolution, sound,
+			price(o.PriceOut/1e6), price(o.MinPerClip), o.MaxSeconds, o.NodeID), " "))
 	}
 }
 

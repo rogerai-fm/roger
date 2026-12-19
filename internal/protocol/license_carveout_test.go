@@ -19,8 +19,11 @@ import (
 
 // apacheFiles are the files released under Apache-2.0. Keep in sync with LICENSING.md.
 var apacheFiles = map[string]bool{
-	"protocol.go": true,
-	"auth.go":     true,
+	"protocol.go":   true,
+	"auth.go":       true,
+	"media.go":      true,
+	"media_wire.go": true,
+	"media_job.go":  true,
 }
 
 // spdxApache is SPLIT so this file does not contain the marker it searches for. Whole, it

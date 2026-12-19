@@ -57,7 +57,7 @@ func everyKind() []map[string]any {
 		{"model": "whisper", "modality": "stt", "price_in": 0.5, "online": false},
 		{"model": "free-ear", "modality": "stt", "online": true},
 		{"model": "web", "modality": "search", "engine": "searxng", "price_in": 5000, "online": true},
-		{"model": "mystery", "modality": "video", "online": true},
+		{"model": "mystery", "modality": "music", "online": true},
 		{"model": "legacy", "modality": "text", "online": true},
 	}
 }
@@ -67,7 +67,7 @@ func TestListKind(t *testing.T) {
 		{"", "", kindModels}, {"chat", "", kindModels}, {"text", "", kindModels}, {"CHAT", "chat", kindModels},
 		{"chat", "single_turn", kindSpecialized}, {"", "Single-Turn", kindSpecialized},
 		{"tts", "", kindVoices}, {"stt", "single_turn", kindVoices},
-		{"search", "", kindSearch}, {"video", "", kindOther},
+		{"search", "", kindSearch}, {"music", "", kindOther},
 	} {
 		require.Equal(t, c.want, ListKind(c.mod, c.inter), "%q/%q", c.mod, c.inter)
 	}
@@ -112,7 +112,7 @@ func TestMarketPrintsEverySectionInOrder(t *testing.T) {
 	at("2.5")
 	at("send: ")
 	at("* listeners bill")
-	require.Regexp(t, `mystery +video`, out)
+	require.Regexp(t, `mystery +music`, out)
 	// "legacy" is a model; "web" never appears under MODELS
 	models := out[at("MODELS"):at("SPECIALIZED")]
 	require.Contains(t, models, "legacy")

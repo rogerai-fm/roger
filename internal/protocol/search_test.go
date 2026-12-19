@@ -43,7 +43,7 @@ func TestValidEngineAndOfferError(t *testing.T) {
 		{ModelOffer{Model: "m", Modality: ModalityChat}, ""},
 		{ModelOffer{Model: "m", Modality: ModalityTTS}, ""},
 		{ModelOffer{Model: "s", Modality: ModalitySearch, Engine: EngineSearXNG}, ""},
-		{ModelOffer{Model: "v", Modality: "video"}, `unknown modality "video"`},
+		{ModelOffer{Model: "v", Modality: "music"}, `unknown modality "music"`},
 		{ModelOffer{Model: "s", Modality: ModalitySearch}, "needs engine brave, searxng or native"},
 		{ModelOffer{Model: "s", Modality: ModalitySearch, Engine: "google"}, "needs engine"},
 		{ModelOffer{Model: "c", Modality: ModalityChat, Engine: EngineBrave}, "cannot carry engine"},

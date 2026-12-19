@@ -10,7 +10,7 @@ package harness
 //                  (rebinding) without depending on real DNS.
 //   fetchVetIP   - the address-vetting seam. A scenario that needs a reachable "public"
 //                  server (every httptest listener is loopback) swaps in a vet that
-//                  DELEGATES TO THE REAL vetIP and only permits 127.0.0.1 - so the
+//                  DELEGATES TO THE REAL netpriv.VetIP and only permits 127.0.0.1 - so the
 //                  refusal being asserted (169.254.169.254 etc) is still the real logic.
 //                  Production never assigns either seam.
 //
@@ -32,6 +32,8 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
+
+	"rogerai.fm/roger/v7/internal/netpriv"
 )
 
 type fetchState struct {
@@ -76,7 +78,7 @@ func allowLoopbackVet(ip net.IP) error {
 	if ip.IsLoopback() {
 		return nil
 	}
-	return vetIP(ip)
+	return netpriv.VetIP(ip)
 }
 
 // serve starts a server with h and returns its URL.

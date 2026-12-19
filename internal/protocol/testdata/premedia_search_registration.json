@@ -1,0 +1,21 @@
+{
+  "node_id": "premedia-search",
+  "pub_key": "00d05a1d1ea251396d557afbd4588b3c6d99dbeb972fed10a32562ea26dcdcfa",
+  "bridge_url": "",
+  "bridge_token": "tok",
+  "region": "us",
+  "hw": "fixture",
+  "offers": [
+    {
+      "model": "web-search",
+      "modality": "search",
+      "engine": "searxng",
+      "scope": "the open web",
+      "price_in": 5000,
+      "price_out": 0,
+      "ctx": 0
+    }
+  ],
+  "ts": 1765238400,
+  "sig": "6210a16f8776f8f23d97400a89dae676d5d728a5b6a7fd008a9539f753b7d4858aa321e617e0d4bf7097151bb3763735dc9df59e533a7f12ed070e8bf77c1908"
+}

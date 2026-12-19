@@ -536,8 +536,10 @@ func groupBands(offers []offer, limits *LimitStore) []band {
 	byKey := map[string]*band{}
 	order := []string{}
 	for _, o := range offers {
-		if isSearchOffer(o) {
-			continue // a search station is not a band: nothing on the dial can tune or chat to it
+		if isSearchOffer(o) || protocol.IsMedia(o.Modality) {
+			// A search or media (image, video) station is not a band: nothing on the dial can tune
+			// or chat to it, and a media price must never fold into a chat band of the same id.
+			continue
 		}
 		key := o.Model + "\x00" + o.Quant
 		b, ok := byKey[key]

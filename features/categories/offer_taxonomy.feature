@@ -59,12 +59,25 @@ Feature: Offers carry an optional, normalized, unverified model taxonomy
       | audio      | audio-classification |
       | retrieval  | embeddings           |
       | retrieval  | rerank               |
-      | generation | image                |
-      | generation | video                |
       | generation | music                |
       | signals    | time-series          |
       | signals    | anomaly              |
       | signals    | tabular              |
+
+  # Founder ruling 2026-12-09 (docs/media-api.md P6): generation/image and generation/video
+  # belong to media offers only, where the broker derives them from the modality. A non-media
+  # offer that claims one keeps the category and loses the subcategory, as a claimed
+  # audio/tts or retrieval/search does.
+  Scenario Outline: A non-media offer cannot claim a media subcategory
+    Given an offer with category "generation" and subcategory "<subcategory>"
+    When the broker normalizes the offer
+    Then the offer category is "generation"
+    And the offer has no subcategory
+
+    Examples:
+      | subcategory |
+      | image       |
+      | video       |
 
   Scenario: A category with no subcategory is kept
     Given an offer with category "vision" and no subcategory

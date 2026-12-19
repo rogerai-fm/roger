@@ -195,6 +195,8 @@ CREATE INDEX IF NOT EXISTS grants_owner ON rogerai.grants (owner);
 -- priced grants (features/grants/priced_grants.feature): gen is the secret's generation (a
 -- reprice issues a new secret and the next gen); grant_adds is the grants an account added.
 ALTER TABLE rogerai.grants ADD COLUMN IF NOT EXISTS gen BIGINT NOT NULL DEFAULT 0;
+-- price_image, price_video, daily_credit_cap and monthly_credit_cap are added by ensureColumns
+-- (migrate_columns.go), which takes no table lock when they are already there.
 CREATE TABLE IF NOT EXISTS rogerai.grant_adds (
     wallet TEXT NOT NULL, grant_id TEXT NOT NULL, gen BIGINT NOT NULL DEFAULT 0, added_at BIGINT NOT NULL,
     covers JSONB NOT NULL DEFAULT '{}',         -- station -> models the add reply showed (P17, P18)
@@ -205,6 +207,7 @@ CREATE INDEX IF NOT EXISTS grant_adds_grant ON rogerai.grant_adds (grant_id);
 CREATE TABLE IF NOT EXISTS rogerai.grant_usage (
     grant_id TEXT NOT NULL, bucket TEXT NOT NULL, tokens BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (grant_id, bucket));
+-- credits (chat and media spend in credits) is added by ensureColumns (migrate_columns.go).
 -- tag receipts with the grant that served them (NULL for public-market traffic),
 -- so the dashboard can GROUP BY grant_id. Additive, like owner_share.
 ALTER TABLE rogerai.receipts ADD COLUMN IF NOT EXISTS grant_id TEXT;
@@ -576,7 +579,13 @@ func NewPostgres(dsn string) (*Postgres, error) {
 	// Retried once: two instances starting together can have one lose a catalog race on an
 	// IF NOT EXISTS create, and refusing to start here would fail a rolling deploy. See
 	// internal/pgmigrate for why the retry is exactly one and unconditional.
-	if err := pgmigrate.Apply(db, schema); err != nil {
+	if err := pgmigrate.Apply(db, schema+mediaSchema); err != nil {
+		return nil, err
+	}
+	// This version's columns on hot tables: skipped with no table lock when present, else added
+	// under a short lock_timeout (migrate_columns.go).
+	if err := ensureColumns(db); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 	return &Postgres{db: db, policy: LoadPayoutPolicy()}, nil
@@ -1390,12 +1399,22 @@ func (p *Postgres) HoldForCapped(user, requestID string, amount, monthlyCap floa
 // the checks, then the debit. The lock order is the same on every path, so two holds cannot
 // deadlock on these rows.
 func (p *Postgres) HoldGuarded(user, requestID string, amount float64, g HoldGuard) (CappedHold, error) {
-	var res CappedHold
 	tx, err := p.db.Begin()
 	if err != nil {
-		return res, err
+		return CappedHold{}, err
 	}
 	defer tx.Rollback()
+	res, err := p.holdGuardedTx(tx, user, requestID, amount, g)
+	if err != nil || !res.OK {
+		return res, err
+	}
+	return res, tx.Commit()
+}
+
+// holdGuardedTx is HoldGuarded inside the caller's transaction (it does not commit): the media
+// job create places its hold and writes the job in one transaction (docs/media-api.md J10).
+func (p *Postgres) holdGuardedTx(tx *sql.Tx, user, requestID string, amount float64, g HoldGuard) (CappedHold, error) {
+	var res CappedHold
 	if g.KeyID != "" && g.Key.USD > 0 {
 		// The reservations and the window spend are read in ONE statement (one snapshot), so a
 		// capture committing in between can neither be counted twice nor missed.
@@ -1467,7 +1486,7 @@ func (p *Postgres) HoldGuarded(user, requestID string, amount float64, g HoldGua
 		return res, err
 	}
 	res.OK = true
-	return res, tx.Commit()
+	return res, nil
 }
 
 // quoteReadBackGapForTest, when set, runs right after QuotePrice's statement, where a two-step
@@ -1615,7 +1634,9 @@ func (p *Postgres) ReleaseStaleHolds(olderThan time.Time) (int, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query(`DELETE FROM rogerai.pending_holds WHERE placed_at<=$1 RETURNING request_id, usr, amount`, olderThan.Unix())
+	// A media job owns its hold (docs/media-api.md M6): only the job state machine releases it.
+	rows, err := tx.Query(`DELETE FROM rogerai.pending_holds WHERE placed_at<=$1
+		AND request_id NOT LIKE 'img\_%' AND request_id NOT LIKE 'vid\_%' RETURNING request_id, usr, amount`, olderThan.Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -2511,6 +2532,12 @@ func (p *Postgres) Chargeback(disputeID, wallet, requestID string, amount float6
 }
 
 func (p *Postgres) ChargebackLineage(disputeID, wallet, requestID string, amount float64, now time.Time) (ChargebackResult, error) {
+	return p.ChargebackOnCharge(disputeID, wallet, requestID, nil, amount, now)
+}
+
+// ChargebackOnCharge: see the Store interface. The recovered amount is written in the clawback's
+// transaction, so the two can never part (A6).
+func (p *Postgres) ChargebackOnCharge(disputeID, wallet, requestID string, chargeRefs []string, amount float64, now time.Time) (ChargebackResult, error) {
 	tx, err := p.db.Begin()
 	if err != nil {
 		return ChargebackResult{}, err
@@ -2528,6 +2555,12 @@ func (p *Postgres) ChargebackLineage(disputeID, wallet, requestID string, amount
 	out, err := p.recoverLineageTx(tx, disputeID, KindChargeback, "dispute:", wallet, requestID, amount, 0, now)
 	if err != nil {
 		return ChargebackResult{}, err
+	}
+	if r1, r2 := chargeRefPair(chargeRefs); r1 != "" || r2 != "" {
+		if _, err := tx.Exec(`UPDATE rogerai.checkout_charges SET recovered=recovered+$3
+			WHERE payment_intent=$1 OR charge=$1 OR payment_intent=$2 OR charge=$2`, r1, r2, amount); err != nil {
+			return ChargebackResult{}, err
+		}
 	}
 	return out, tx.Commit()
 }

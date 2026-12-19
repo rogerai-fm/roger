@@ -471,6 +471,12 @@ type Store interface {
 	// (a redelivery returns AlreadyHandled=true and does nothing). With an explicit
 	// requestID it targets that one request's lots (legacy/precise path).
 	ChargebackLineage(disputeID, wallet, requestID string, amount float64, now time.Time) (ChargebackResult, error)
+	// ChargebackOnCharge is ChargebackLineage for a dispute on a known charge: in the same
+	// transaction, on the dispute's first delivery only, it adds amount to the charge's
+	// recovered (what NoteRecovery does), so a charged-back top-up can never still read as paid
+	// (A6 of the second review fixes, 2026-12-13). A redelivery returns AlreadyHandled and
+	// writes nothing.
+	ChargebackOnCharge(disputeID, wallet, requestID string, chargeRefs []string, amount float64, now time.Time) (ChargebackResult, error)
 	// RefundLineage claws back a VOLUNTARY Stripe refund with the same lineage engine as a
 	// dispute, but idempotent on the REFUND id and capped at the charge's still-unrecovered
 	// amount (so a refund after a dispute on the same charge never double-debits the
@@ -1057,17 +1063,20 @@ type Mem struct {
 	// relay pre-auth hold (HoldFor records it; Finalize/ReleaseHoldFor clear it; the
 	// ReleaseStaleHolds sweep reclaims any left stranded by a SIGKILLed relay). Guarded by mu.
 	pendingHolds  map[string]pendingHold
-	acctKeys      map[string]AccountKey    // account keys by id (keys.go); guarded by mu
-	recountHold   map[string]int64         // node id -> unix when the open L1 re-count hold was placed (holds promotion, P0-2; auto-expires)
-	nodeAcct      map[string]string        // node id -> owner pubkey (TOFU)
-	charges       map[string]charge        // stripe payment_intent/charge id -> checkout mapping
-	gs            *grantStore              // grant keys + per-grant usage rollups
-	es            *edgeStore               // Roger Edge fleet: the account-scoped node records
-	bs            *bandStore               // private bands ("frequency codes": private discovery)
-	rc            *rcStore                 // remote-control session roster (BASE STATION; metadata only)
-	nodes         map[string]NodeRecord    // persisted node registry (re-hydrated on restart)
-	overrides     map[string]OfferOverride // owner-authored price/schedule overrides, keyed node\x00model
-	metaOverrides map[string]MetaOverride  // owner-authored taxonomy overrides, keyed node\x00model (a sibling of overrides)
+	mj            *memMedia                        // media jobs (media_jobs.go); guarded by mu
+	uw            *memUnderwater                   // C2 records (media_underwater.go); guarded by mu
+	blocks        map[string]map[string]MediaBlock // account -> node -> media block (media_blocks.go); guarded by mu
+	acctKeys      map[string]AccountKey            // account keys by id (keys.go); guarded by mu
+	recountHold   map[string]int64                 // node id -> unix when the open L1 re-count hold was placed (holds promotion, P0-2; auto-expires)
+	nodeAcct      map[string]string                // node id -> owner pubkey (TOFU)
+	charges       map[string]charge                // stripe payment_intent/charge id -> checkout mapping
+	gs            *grantStore                      // grant keys + per-grant usage rollups
+	es            *edgeStore                       // Roger Edge fleet: the account-scoped node records
+	bs            *bandStore                       // private bands ("frequency codes": private discovery)
+	rc            *rcStore                         // remote-control session roster (BASE STATION; metadata only)
+	nodes         map[string]NodeRecord            // persisted node registry (re-hydrated on restart)
+	overrides     map[string]OfferOverride         // owner-authored price/schedule overrides, keyed node\x00model
+	metaOverrides map[string]MetaOverride          // owner-authored taxonomy overrides, keyed node\x00model (a sibling of overrides)
 
 	// safety surfaces (safety.go): preserved CSAM incidents + the abuse/report log +
 	// banned-node set. Rare, off the hot path; guarded by the same m.mu.
@@ -1641,7 +1650,7 @@ func (m *Mem) ReleaseStaleHolds(olderThan time.Time) (int, error) {
 	cut := olderThan.Unix()
 	released := 0
 	for req, ph := range m.pendingHolds {
-		if ph.placedAt <= cut {
+		if ph.placedAt <= cut && !mediaHoldRef(req) { // a media job owns its hold (M6)
 			delete(m.pendingHolds, req)
 			m.wallet[ph.user] += ph.amount
 			m.appendLedgerLocked(ph.user, "consumer", KindHoldRelease, ph.amount, "", StatePosted, req, 0)
@@ -2774,13 +2783,19 @@ func (m *Mem) Chargeback(disputeID, wallet, requestID string, amount float64, no
 }
 
 func (m *Mem) ChargebackLineage(disputeID, wallet, requestID string, amount float64, now time.Time) (ChargebackResult, error) {
+	return m.ChargebackOnCharge(disputeID, wallet, requestID, nil, amount, now)
+}
+
+func (m *Mem) ChargebackOnCharge(disputeID, wallet, requestID string, chargeRefs []string, amount float64, now time.Time) (ChargebackResult, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.disputes[disputeID] {
 		return ChargebackResult{AlreadyHandled: true}, nil // idempotent on the stripe dispute id
 	}
 	m.disputes[disputeID] = true
-	return m.recoverLineageLocked(disputeID, KindChargeback, "dispute:", wallet, requestID, amount, 0, now), nil
+	res := m.recoverLineageLocked(disputeID, KindChargeback, "dispute:", wallet, requestID, amount, 0, now)
+	m.addRecoveredLocked(chargeRefs, amount)
+	return res, nil
 }
 
 // RefundLineage claws back a VOLUNTARY Stripe refund exactly like a dispute (the

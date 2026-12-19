@@ -24,6 +24,14 @@ description = "Audited false positives (see header). Verified: no real secret co
 # generated coverage/ report or web/dist/ build output) could mask a real secret bundled
 # into generated output, so every suppression here is a precise, audited string.
 regexes = [
+  # --- Audited 2026-12-15 (branch wt/media-spec, PR 77) ---
+  # Fake upstream keys in the media tests: the e2e station tests (media_station_e2e_test.go,
+  # media_video_station_e2e_test.go), the agent media tests (media_image_test.go,
+  # media_review4_test.go, media_node_bdd_test.go) and the CLI long-key test
+  # (media_review4_cmd_test.go). Placeholders sent to fake upstreams. Never issued by anyone.
+  '''^sk\-or\-e2e\-test\-key\-0123456789abcdef$''',
+  '''^sk\-or\-TESTKEY\-123$''',
+  '''^sk\-or\-v1\-0123456789abcdef0123456789abcdef$''',
   # --- Audited 2026-11-26 (branch wt/webui-endpoint-plate, PR 52) ---
   # The fake channel key of internal/tui/endpoint_hint_test.go (hintKey): a "sess-" placeholder
   # the test puts on a seeded model to check the endpoint hint's text. Never issued by a broker.

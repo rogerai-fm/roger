@@ -212,7 +212,7 @@ func TestPollLoopServesStreamJob(t *testing.T) {
 	cfg := Config{Broker: broker.URL, Upstream: upstream.URL, NodeID: "n", Model: "m", PriceIn: 1, PriceOut: 2}
 	rr := newReregistrar(broker.URL, protocol.NodeRegistration{NodeID: "n", BridgeToken: "tok"}, priv)
 	sess := &Session{cfg: cfg, stop: make(chan struct{}), rereg: rr}
-	go pollLoop(cfg, protocol.ModelOffer{PriceIn: 1, PriceOut: 2}, priv, sess)
+	go pollLoop(cfg, protocol.ModelOffer{PriceIn: 1, PriceOut: 2}, priv, sess, false)
 	defer sess.Stop()
 
 	deadline := time.Now().Add(5 * time.Second)
@@ -243,7 +243,7 @@ func TestPollLoopRetriesOnServerError(t *testing.T) {
 	cfg := Config{Broker: broker.URL, NodeID: "n", Model: "m"}
 	rr := newReregistrar(broker.URL, protocol.NodeRegistration{NodeID: "n", BridgeToken: "tok"}, priv)
 	sess := &Session{cfg: cfg, stop: make(chan struct{}), rereg: rr}
-	go pollLoop(cfg, protocol.ModelOffer{}, priv, sess)
+	go pollLoop(cfg, protocol.ModelOffer{}, priv, sess, false)
 	defer sess.Stop()
 
 	deadline := time.Now().Add(3 * time.Second)
